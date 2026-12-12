@@ -1,0 +1,8 @@
+[
+  { "key": "blender", "name": "Blender", "extensions": ".blend", "text": "Cycles, EEVEE and Workbench, on the processor or the GPU, with the view layers you choose." },
+  { "key": "cinema4d", "name": "Cinema 4D", "extensions": ".c4d", "text": "Command-line rendering, with takes and your choice of thread count." },
+  { "key": "houdini", "name": "Houdini", "extensions": ".hip .hiplc .hipnc", "text": "Any ROP node, for Karma, Mantra and other render engines." },
+  { "key": "aftereffects", "name": "After Effects", "extensions": ".aep .aepx", "text": "Compositions through aerender, with your render settings and output modules." },
+  { "key": "nuke", "name": "Nuke", "extensions": ".nk .nknc .nkind", "text": "Nuke, NukeX, Indie and Non-commercial. Tick the Write nodes to render." },
+  { "key": "maya", "name": "Maya", "extensions": ".ma .mb", "text": "Arnold, V-Ray, RenderMan, Redshift or Maya's own renderers, for each job." }
+]

@@ -1,0 +1,110 @@
+{
+  "releases": [
+    {
+      "slug": "2-7",
+      "version": "2.7",
+      "tag": "v2.7.0",
+      "tone": "run",
+      "shot": "main",
+      "title": "See more of the render",
+      "summary": "A new look, a finish time you can plan around, and a preview that opens EXR layers and shows them through ACES.",
+      "lead": "RenderQ 2.7 is rebuilt around two questions: how does it look, and when will it be done? The queue is easier to read, and the preview now understands your EXRs.",
+      "sections": [
+        {
+          "id": "look", "kicker": "New design", "shot": "main", "tone": "run", "layout": "panel",
+          "title": "A queue you can read at a glance",
+          "text": "Every job is a solid row in its application's colour, and the row fills up as the job renders. RenderQ now uses the \"Chassis\" design system (originally developed for [LivePlay](https://tdoukinitsas.github.io/liveplay/)).",
+          "points": ["Progress is the row itself", "Skipped frames and errors show on the job", "The numbers that matter stay in the header"]
+        },
+        {
+          "id": "finish", "kicker": "Finish time", "shot": "finish", "tone": "go", "layout": "split",
+          "title": "It tells you when to come back",
+          "text": "The time that's left and the time of day the queue finishes used to be a line of small print. Now they're two clocks in the header, and if the finish is after midnight, the label says so.",
+          "points": ["Counts every pending job, not only the current one", "In view while you change panes or settings"]
+        },
+        {
+          "id": "layers", "kicker": "EXR preview", "visual": "layers", "tone": "mix", "layout": "panel",
+          "title": "Open any layer of an EXR",
+          "text": "RenderQ now reads EXR files itself. Frames show up while the renderer is still busy, and data that used to look black or blown out, such as depth, normals and Cryptomatte, is turned into a picture you can read.",
+          "points": ["Depth, normals, vectors and mattes, next to the colour layers", "A menu of outputs, when a scene writes several files per frame", "Works with nearly every EXR compression"]
+        },
+        {
+          "id": "aces", "kicker": "ACES view", "visual": "aces", "tone": "rose", "layout": "split",
+          "title": "Highlights that roll off",
+          "text": "Press A to see an EXR through the ACES 2.0 SDR display transform instead of plain sRGB. RenderQ finds the colour space from the file or the application that rendered it.",
+          "points": ["Understands ACEScg, ACES2065-1, Rec.709, Rec.2020 and P3", "A setting for files that don't name their colour space"]
+        },
+        {
+          "id": "follow", "kicker": "Preview", "shot": "fullview", "tone": "rely", "layout": "panel",
+          "title": "The right frame, without asking",
+          "text": "Select a job to see its frames. With nothing selected, the preview follows the job that's rendering, then stays on the last one that did. Frames from earlier renders join in, so a sequence plays from its real beginning.",
+          "points": ["Press P to play or stop the sequence", "Works for finished, failed and paused jobs", "The zoom stays put as you move between frames"]
+        },
+        {
+          "id": "workspace", "kicker": "Workspace", "shot": "workspace", "tone": "run", "layout": "split",
+          "title": "Only the panes you need",
+          "text": "Three buttons in the header show or hide the queue, the preview and the monitor. Hidden panes wait as slim bars at the edge, one click away.",
+          "points": ["Drag a divider all the way to hide a pane", "Double-click a divider to go back to the standard sizes"]
+        }
+      ],
+      "more": [
+        { "icon": "contrast", "title": "Light theme", "text": "Choose dark or light, or let RenderQ follow your system." },
+        { "icon": "settings", "title": "Settings as a page", "text": "Settings have room to breathe and a page for each application. Rendering carries on behind them." },
+        { "icon": "upload_file", "title": "Updates from inside RenderQ", "text": "RenderQ tells you about a new version, downloads it in the background and installs it when you say so, never during a render. On macOS it takes you to the download." },
+        { "icon": "photo_library", "title": "Several outputs per frame", "text": "File Output nodes in Blender and extra Write nodes in Nuke each get their own entry in the preview." },
+        { "icon": "palette", "title": "Colour spaces in plain sight", "text": "The line under the preview names the space a file is in and the view you see it through." },
+        { "icon": "keyboard", "title": "New shortcuts", "text": "P plays the sequence and A switches the ACES view. Press ? for all of them." }
+      ]
+    },
+    {
+      "slug": "2-6",
+      "version": "2.6",
+      "tag": "v2.6.0",
+      "tone": "room",
+      "shot": "mcp",
+      "title": "Let an agent run the queue",
+      "summary": "A built-in MCP server lets Claude, Codex, Cursor and other AI agents fill the queue, start renders and follow them to the end.",
+      "lead": "RenderQ 2.6 has an MCP server built in. Ask your AI agent for the shots you need, and it works the queue while you do something else.",
+      "sections": [
+        {
+          "id": "agents", "kicker": "MCP server", "visual": "agent", "tone": "room", "layout": "panel",
+          "title": "Say what you need rendered",
+          "text": "The agent finds the applications on your computer, adds the scenes, sets frame ranges and resolutions, and presses start. You see each step in the RenderQ window, and you can take over at any time.",
+          "points": ["Add, change, reorder and remove jobs", "Save and load whole queues", "Start, pause, resume and stop renders"]
+        },
+        {
+          "id": "connect", "kicker": "Setup", "shot": "mcp", "tone": "run", "layout": "split",
+          "title": "One click for each agent",
+          "text": "Press Install next to the agent you use. Nothing else needs installing, because the agent talks to a small bridge inside RenderQ itself.",
+          "points": ["Claude Desktop, Claude Code and OpenAI Codex", "Cursor, VS Code, Windsurf and Gemini CLI", "Copy the settings as JSON for any other MCP client"]
+        },
+        {
+          "id": "follow", "kicker": "Progress", "visual": "agent-error", "tone": "rely", "layout": "panel",
+          "title": "It stays until the job is done",
+          "text": "Agents don't have to guess how a render is going. RenderQ tells them when a job starts, finishes or fails, how far along it is and when the queue should be done. When something breaks, the agent can read the log and try again.",
+          "points": ["Waits for events instead of asking over and over", "Progress and finish time for the whole queue", "The renderer's own log, for working out errors"]
+        },
+        {
+          "id": "safety", "kicker": "Safety", "visual": "tools", "tone": "go", "layout": "split",
+          "title": "Twenty tools, and your rules",
+          "text": "The server only answers programs on your computer, and only with an access token that changes each time RenderQ starts.",
+          "points": ["Scripts and executables stay off limits unless you allow them", "Requests from web pages are refused", "Turn the server off and it stops at once"]
+        }
+      ],
+      "more": [
+        { "icon": "play_circle", "title": "Starts RenderQ for you", "text": "If RenderQ is closed when an agent needs it, it opens by itself." },
+        { "icon": "save", "title": "Keeps your settings safe", "text": "Installing into an agent leaves its other settings alone and saves a backup next to the file." },
+        { "icon": "done_all", "title": "Never stuck on a question", "text": "Renders an agent starts don't wait for you when frames already exist. They render what's missing, or what the agent was told to." }
+      ]
+    }
+  ],
+  "timeline": [
+    { "version": "2.5", "tag": "v2.5.0", "title": "Nuke, and renders that survive the night", "text": "Nuke comps joined the queue, with NukeX, Indie and Non-commercial licences and a choice of Write nodes. Version 2.5.2 taught Blender and Nuke jobs to retry a failed frame, then skip it and carry on." },
+    { "version": "2.4", "tag": "v2.4.0", "title": "View layers and passes", "text": "Blender scenes with several view layers and render passes, including layers rendered one at a time to save memory." },
+    { "version": "2.3", "tag": "v2.3.0", "title": "Maya, and more to override", "text": "Maya scenes in the queue, and more settings you can change for one job." },
+    { "version": "2.2", "tag": "v2.2.0", "title": "Graphs and logs", "text": "The monitor learned to draw usage over time, and to show each render process and its output." },
+    { "version": "2.1", "tag": "v2.1.0", "title": "EXR previews", "text": "EXR frames in the preview, and a right-click menu for jobs." },
+    { "version": "2.0", "tag": "v2.0.1", "title": "Rebuilt for every application", "text": "A complete rewrite that took RenderQ from Blender alone to Cinema 4D, Houdini and After Effects as well." },
+    { "version": "1.0", "tag": "1.0.1.1", "title": "Where it started", "text": "The original RenderQ, a render queue for Blender, from 2021." }
+  ]
+}

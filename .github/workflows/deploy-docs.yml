@@ -7,7 +7,6 @@ on:
       - main
     paths:
       - 'docs-site/**'
-      - 'README.md'
       - 'package.json'
       - '.github/workflows/deploy-docs.yml'
   workflow_dispatch:
@@ -32,7 +31,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Clean install dependencies
         working-directory: ./docs-site
@@ -41,13 +40,7 @@ jobs:
           rm -rf node_modules package-lock.json
           npm install --include=optional
 
-      - name: Copy additional files
-        run: |
-          # Copy README for reference
-          cp README.md docs-site/public/README.md
-          # Copy package.json for version info
-          cp package.json docs-site/public/package.json
-
+      # The version on the site comes from the app's package.json
       - name: Build static site
         working-directory: ./docs-site
         run: npm run generate

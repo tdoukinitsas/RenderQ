@@ -1,0 +1,94 @@
+{
+  "site": {
+    "name": "RenderQ",
+    "url": "https://tdoukinitsas.github.io/RenderQ/",
+    "repo": "https://github.com/tdoukinitsas/RenderQ",
+    "releases": "https://github.com/tdoukinitsas/RenderQ/releases/latest",
+    "license": "https://www.gnu.org/licenses/agpl-3.0.en.html",
+    "author": { "name": "Thomas Doukinitsas", "url": "https://github.com/tdoukinitsas" },
+    "summary": "RenderQ is a free, open-source render queue for Blender, Cinema 4D, Houdini, After Effects, Nuke and Maya. It renders scene files one after another on your own computer, previews every frame as it lands, keeps going when a frame fails and can be driven by AI agents. It runs on Windows, macOS and Linux."
+  },
+  "pages": {
+    "home": {
+      "path": "",
+      "og": "home",
+      "title": "RenderQ: Free Render Queue for Blender, Nuke, Houdini & More",
+      "socialTitle": "RenderQ: every render, one queue",
+      "description": "Free, open-source render queue for Blender, Cinema 4D, Houdini, After Effects, Nuke and Maya, with a live preview of every frame. Windows, macOS and Linux.",
+      "imageAlt": "RenderQ, every render in one queue, shown with the app's queue and preview"
+    },
+    "whatsNew": {
+      "path": "whats-new/",
+      "og": "whats-new",
+      "title": "What's New in RenderQ: Release Notes and New Features",
+      "socialTitle": "What's new in RenderQ",
+      "description": "See what each RenderQ release added, from the EXR layer preview and ACES view in 2.7 to AI agent control in 2.6, Nuke support in 2.5 and earlier.",
+      "imageAlt": "What's new in RenderQ, on a yellow background with the app's queue"
+    },
+    "2-7": {
+      "path": "whats-new/2-7/",
+      "og": "release-2-7",
+      "title": "RenderQ 2.7: EXR Layers, ACES Preview and a New Look",
+      "socialTitle": "RenderQ 2.7: see more of the render",
+      "description": "RenderQ 2.7 opens any layer of an EXR in the preview, shows renders through ACES 2.0, puts the finish time in the header and has a new design.",
+      "imageAlt": "RenderQ 2.7, see more of the render, shown with the app's preview"
+    },
+    "2-6": {
+      "path": "whats-new/2-6/",
+      "og": "release-2-6",
+      "published": "2026-11-07",
+      "title": "RenderQ 2.6: An MCP Server So AI Agents Can Run Your Renders",
+      "socialTitle": "RenderQ 2.6: let an agent run the queue",
+      "description": "RenderQ 2.6 has an MCP server built in, so Claude, Codex, Cursor and other AI agents can fill the render queue, start renders and follow them to the end.",
+      "imageAlt": "RenderQ 2.6, let an agent run the queue, shown with the MCP server settings"
+    }
+  },
+  "features": [
+    "One render queue for Blender, Cinema 4D, Houdini, After Effects, Nuke and Maya",
+    "Frame range, resolution, output path and engine for each job, without changing the scene file",
+    "Blender view layers, GPU devices and pre-render Python scripts",
+    "Nuke Write nodes, with NukeX, Indie and Non-commercial licences",
+    "Live preview of each rendered frame, with zoom, playback and full view",
+    "EXR layers, including depth, normals and Cryptomatte",
+    "ACES 2.0 view for scene-linear EXR files",
+    "Time remaining and time of day the queue finishes",
+    "Retries failed Blender and Nuke frames, then skips them and carries on",
+    "Renders only the frames that are missing",
+    "CPU, memory, GPU and VRAM monitor, with render logs",
+    "MCP server for Claude, Codex, Cursor and other AI agents"
+  ],
+  "faq": [
+    {
+      "q": "What is RenderQ?",
+      "a": "RenderQ is a desktop app that renders your scene files one after another. You add files from Blender, Cinema 4D, Houdini, After Effects, Nuke and Maya to one queue, press start, and watch the frames appear in the preview."
+    },
+    {
+      "q": "Is RenderQ free?",
+      "a": "Yes. RenderQ is free for personal and commercial work, with no accounts, subscriptions or render limits. It is open source under the GNU AGPL-3.0 licence."
+    },
+    {
+      "q": "Do I still need Blender, Nuke and the others installed?",
+      "a": "Yes. RenderQ drives the applications you already have, using their own command-line renderers and your own licences. It finds installed versions by itself, and you can point it at others in Settings."
+    },
+    {
+      "q": "Can RenderQ render on several computers at once?",
+      "a": "No. RenderQ renders on the computer it runs on, one job at a time. It isn't a render farm manager, so there is no server or client to set up."
+    },
+    {
+      "q": "What happens if a render fails overnight?",
+      "a": "The queue carries on. Blender and Nuke retry a failed frame, then skip it and list it on the job. If a whole job fails, RenderQ marks it with the error and starts the next one."
+    },
+    {
+      "q": "Which files can the preview show?",
+      "a": "EXR, PNG, JPEG and TIFF frames, and finished movies. Multilayer EXR files get a menu of their layers, and an ACES 2.0 view for scene-linear images."
+    },
+    {
+      "q": "Which AI agents work with RenderQ?",
+      "a": "Claude Desktop, Claude Code, OpenAI Codex, Cursor, VS Code, Windsurf and Gemini CLI can be connected with one click. Any other MCP client that runs on your computer can use the same server."
+    },
+    {
+      "q": "Which operating systems does RenderQ run on?",
+      "a": "RenderQ runs on Windows 10 and 11, macOS 10.15 or later on Apple Silicon and Intel, and Linux as an AppImage, .deb or .rpm package. Cinema 4D and After Effects jobs need Windows or macOS."
+    }
+  ]
+}

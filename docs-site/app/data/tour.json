@@ -1,0 +1,145 @@
+[
+  {
+    "id": "queue",
+    "tone": "run",
+    "title": "Line it all up",
+    "intro": "A lighting pass, a comp and a trailer can wait in the same list, whichever application made them.",
+    "lead": {
+      "id": "one-list",
+      "shot": "queue",
+      "title": "One list for every application",
+      "text": "Drop scene files onto RenderQ and each becomes a job, in its application's colour. The row fills up as the job renders, so you can read the whole queue from across the room.",
+      "points": ["Add files from six applications, by dragging or with Ctrl+I", "Drag jobs into the order you want", "The queue saves itself and comes back when you reopen RenderQ"]
+    },
+    "rows": [
+      {
+        "id": "job-settings",
+        "shot": "job_settings",
+        "title": "Change the render, not the scene",
+        "text": "RenderQ reads the frame range, resolution, format and output path when you add a file. Open a job to change them for this render only. Your scene file stays as you saved it.",
+        "points": ["Any mix of frames, such as 1-100, 150-200, 250", "Blender's engine, device and view layers", "A Python script to run before the render"]
+      },
+      {
+        "id": "nuke",
+        "shot": "nuke",
+        "title": "Tick the Write nodes you need",
+        "text": "Nuke comps open with the licence that fits them: Nuke, NukeX, Indie or Non-commercial. RenderQ lists the comp's Write nodes and warns you about any that would overwrite one file for every frame.",
+        "points": ["Split a long render into several Nuke processes to free memory", "Gizmos that need Nuke's interface render in a hidden window"]
+      },
+      {
+        "id": "in-bulk",
+        "shot": "multiselect",
+        "title": "Reorder a dozen jobs at once",
+        "text": "Select jobs with Ctrl or Shift, then move, reset or remove them together. Send the urgent ones to the top and they render next.",
+        "points": ["Duplicate a job to try other settings", "Open the project or output folder from the right-click menu", "Save a queue to a file and load it on another day"]
+      }
+    ],
+    "tiles": []
+  },
+  {
+    "id": "watch",
+    "tone": "mix",
+    "title": "Watch it render",
+    "intro": "Catch the missing texture on frame 3, not the next morning.",
+    "lead": {
+      "id": "preview",
+      "shot": "fullview",
+      "title": "See each frame the moment it lands",
+      "text": "The preview shows the newest frame of the job that is rendering, or any job you select. Step back through what's done, play it at the scene's frame rate, or give it the whole window with F.",
+      "points": ["EXR, PNG, JPEG and TIFF sequences", "Play the sequence while the rest still renders", "Zoom to 1:1 and drag to check the detail"]
+    },
+    "rows": [
+      {
+        "id": "layers",
+        "visual": "layers",
+        "isNew": true,
+        "title": "Look inside a multilayer EXR",
+        "text": "Pick any layer and RenderQ shows it so you can read it: depth as a greyscale, normals as colours, Cryptomatte as flat mattes. Try it on this frame.",
+        "points": ["RenderQ reads EXR files itself, so previews work while Blender is busy", "Choose the output when a scene writes several files per frame"]
+      },
+      {
+        "id": "aces",
+        "visual": "aces",
+        "isNew": true,
+        "title": "Judge the light properly",
+        "text": "Scene-linear renders look harsh in an ordinary viewer. Press A and the preview goes through the ACES 2.0 display transform, so a bright sun rolls off instead of clipping. Drag the divider to compare.",
+        "points": ["Finds the colour space the file names, such as ACEScg", "Lets you choose one for files that don't say"]
+      },
+      {
+        "id": "finish",
+        "shot": "finish",
+        "title": "Know when to come back",
+        "text": "The header shows how long is left and the time of day the whole queue finishes. Both follow the real speed of your frames."
+      }
+    ],
+    "tiles": [
+      { "id": "zoom", "shot": "zoom", "title": "Zoom to the pixel", "text": "Scroll to the spot you want to check. The zoom stays put as you step through frames." },
+      { "id": "monitor", "shot": "monitor", "title": "Watch the machine", "text": "CPU, memory, GPU and VRAM, live or as a graph of up to an hour. GPU readings need an NVIDIA card." },
+      { "id": "processes", "shot": "processes", "title": "Read the real output", "text": "Every render process is listed with its command line and its log, so you can see why a job failed." }
+    ]
+  },
+  {
+    "id": "overnight",
+    "tone": "rely",
+    "title": "Leave it overnight",
+    "intro": "One bad frame shouldn't cost you the night.",
+    "lead": {
+      "id": "carry-on",
+      "shot": "overnight",
+      "title": "Errors don't stop the queue",
+      "text": "When Blender or Nuke fails on a frame, RenderQ tries it again, then skips it and carries on. If a whole job fails, the next one starts. In the morning the queue tells you exactly which frames to look at.",
+      "points": ["Skipped frames get one more try before the job ends", "A Blender crash continues from the frame it reached", "A desktop notification when a render finishes or fails"]
+    },
+    "rows": [
+      {
+        "id": "missing-frames",
+        "shot": "overwrite",
+        "title": "Only render what's missing",
+        "text": "Stop a render, restart the computer, change your mind: the finished frames are still there. Blender and Nuke jobs skip them. For the other applications, RenderQ finds them and fills in the range that's left.",
+        "points": ["Pause and resume part way through a job", "Nothing is overwritten unless you say so"]
+      }
+    ],
+    "tiles": []
+  },
+  {
+    "id": "agents",
+    "tone": "room",
+    "title": "Hand it to an agent",
+    "intro": "Tell Claude, Codex or Cursor what to render. It fills the queue and waits for the frames.",
+    "lead": {
+      "id": "ask",
+      "visual": "agent",
+      "title": "Ask for the shots, get the frames",
+      "text": "RenderQ has its own MCP server, the standard way for AI agents to use other software. An agent can add scenes, set them up, start the render and deal with errors. Everything it does shows in the queue as it happens.",
+      "points": ["Twenty tools, from reading the queue to fixing a failed job", "The agent waits for real events, so it knows when a render is done", "RenderQ starts by itself when the agent needs it"]
+    },
+    "rows": [
+      {
+        "id": "connect",
+        "shot": "mcp",
+        "title": "Connected in one click",
+        "text": "Open Settings, find your agent and press Install. RenderQ adds itself to the agent's settings, keeps everything else in the file and saves a backup.",
+        "points": ["Claude Desktop, Claude Code, OpenAI Codex, Cursor, VS Code, Windsurf and Gemini CLI", "Runs on your computer only, behind an access token", "Agents can't set scripts or executables unless you allow it"]
+      }
+    ],
+    "tiles": []
+  },
+  {
+    "id": "yours",
+    "tone": "rose",
+    "title": "Set it out your way",
+    "intro": "Three panes, and you decide which ones you need.",
+    "lead": {
+      "id": "workspace",
+      "shot": "workspace",
+      "title": "Show only what you need",
+      "text": "Switch the queue, preview and monitor on or off from the header, and drag the dividers to share out the space. A hidden pane becomes a slim bar, and the layout is there again next time."
+    },
+    "rows": [],
+    "tiles": [
+      { "id": "themes", "shot": "appearance", "isNew": true, "title": "Dark, light or system", "text": "Match the room you work in. The preview keeps its dark surround in every theme." },
+      { "id": "found", "shot": "settings", "title": "Finds your applications", "text": "RenderQ looks for every installed version. Pick the one to render with, or point it at your own." },
+      { "id": "keys", "shot": "shortcuts", "title": "All of it from the keyboard", "text": "Press ? for the list. Panes, menus and dividers work with a keyboard and a screen reader too." }
+    ]
+  }
+]

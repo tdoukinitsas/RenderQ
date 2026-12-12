@@ -1,0 +1,19 @@
+{
+  "main": [1920, 1080],
+  "queue": [1888, 1152],
+  "job_settings": [1836, 1422],
+  "nuke": [1836, 1422],
+  "multiselect": [1836, 1152],
+  "overwrite": [1836, 1152],
+  "zoom": [1858, 994],
+  "fullview": [1920, 1080],
+  "finish": [1200, 290],
+  "overnight": [1888, 1152],
+  "monitor": [1830, 906],
+  "processes": [1824, 1024],
+  "mcp": [1908, 1422],
+  "settings": [1920, 1200],
+  "appearance": [1920, 1120],
+  "shortcuts": [1925, 1470],
+  "workspace": [1920, 1080]
+}

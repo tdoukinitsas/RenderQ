@@ -20,3 +20,11 @@ node_modules
 .env
 .env.*
 !.env.example
+
+# Written by scripts/generate-seo.mjs on every build
+public/sitemap.xml
+public/llms.txt
+public/llms-full.txt
+
+# The deploy workflow installs without one, so that Linux gets its own optional packages
+package-lock.json
