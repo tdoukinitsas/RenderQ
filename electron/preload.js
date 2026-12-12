@@ -69,11 +69,14 @@ window.electronAPI = {
   saveSettings: (settings) => ipcRenderer.invoke('save-settings', settings),
   
   // ============================================================
-  // AUTO-UPDATE
+  // UPDATES (electron/updater.js)
   // ============================================================
+  getUpdateState: () => ipcRenderer.invoke('get-update-state'),
+  onUpdateState: (callback) => ipcRenderer.on('update-state', (event, state) => callback(state)),
   checkForUpdates: () => ipcRenderer.invoke('check-for-updates'),
   downloadUpdate: () => ipcRenderer.invoke('download-update'),
   installUpdate: () => ipcRenderer.invoke('install-update'),
+  openUpdatePage: (page) => ipcRenderer.invoke('open-update-page', page),
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
   
   // ============================================================
@@ -85,7 +88,7 @@ window.electronAPI = {
   // FILES
   // ============================================================
   watchOutputDir: (outputDir) => ipcRenderer.invoke('watch-output-dir', outputDir),
-  readImage: (imagePath) => ipcRenderer.invoke('read-image', imagePath),
+  readImage: (imagePath, options) => ipcRenderer.invoke('read-image', imagePath, options),
   openInExplorer: (filePath) => ipcRenderer.invoke('open-in-explorer', filePath),
   openFileWithDefaultApp: (filePath) => ipcRenderer.invoke('open-file-with-default-app', filePath),
   openFolder: (folderPath) => ipcRenderer.invoke('open-folder', folderPath),
@@ -111,7 +114,7 @@ window.electronAPI = {
   onRenderPaused: (callback) => ipcRenderer.on('render-paused', (event, data) => callback(data)),
   onRenderOutput: (callback) => ipcRenderer.on('render-output', (event, data) => callback(data)),
   onFrameRendered: (callback) => ipcRenderer.on('frame-rendered', (event, data) => callback(data)),
-  onFramePreview: (callback) => ipcRenderer.on('frame-preview', (event, data) => callback(data)),
+  onJobFiles: (callback) => ipcRenderer.on('job-files', (event, data) => callback(data)),
   onNewFrameAvailable: (callback) => ipcRenderer.on('new-frame-available', (event, data) => callback(data)),
 
   // Process + log monitoring

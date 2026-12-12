@@ -43,7 +43,7 @@ export function useModalDialog(dialogRef: Ref<HTMLElement | null>, onClose: () =
     document.addEventListener('keydown', onKeydown, true);
     await nextTick();
     const dialog = dialogRef.value;
-    const target = dialog?.querySelector<HTMLElement>('[autofocus]') || dialog?.querySelector<HTMLElement>(FOCUSABLE) || dialog;
+    const target = dialog?.querySelector<HTMLElement>('[autofocus]:not([disabled])') || dialog?.querySelector<HTMLElement>(FOCUSABLE) || dialog;
     target?.focus();
   });
 

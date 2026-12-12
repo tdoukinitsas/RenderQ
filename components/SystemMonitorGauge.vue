@@ -1,82 +1,67 @@
 <template>
-  <div class="gauge">
-    <div class="gauge__header">
+  <div class="gauge" :style="{ '--gauge-color': color }">
+    <div class="gauge__text">
       <span class="gauge__label">{{ label }}</span>
-      <span class="gauge__value">{{ Math.round(value) }}{{ unit }}</span>
+      <span class="gauge__detail" :title="detail">{{ detail }}</span>
+      <span class="gauge__value">{{ Math.round(value) }}%</span>
     </div>
-    <div class="gauge__bar">
-      <div 
-        class="gauge__fill" 
-        :style="{ 
-          width: `${Math.min(value, max)}%`,
-          backgroundColor: color
-        }"
-      />
+    <div class="gauge__bar" role="meter" :aria-label="label" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(value)">
+      <div class="gauge__fill" :style="{ width: `${Math.min(100, value)}%` }" />
     </div>
-    <span v-if="subtitle" class="gauge__subtitle">{{ subtitle }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
 defineProps<{
   label: string;
+  /** Percent */
   value: number;
-  max: number;
-  unit?: string;
-  subtitle?: string;
+  detail?: string;
   color: string;
 }>();
 </script>
 
 <style lang="scss">
 .gauge {
-  background-color: $bg-tertiary;
-  border-radius: $radius-md;
-  padding: $spacing-03;
-  
-  &__header {
+  &__text {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: $spacing-02;
+    align-items: baseline;
+    gap: var(--spacing-sm);
+    margin-bottom: 4px;
+    white-space: nowrap;
   }
-  
+
   &__label {
-    font-size: $font-size-xs;
-    font-weight: $font-weight-medium;
-    color: $text-secondary;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    min-width: 40px;
+    font-size: 12px;
+    font-weight: 600;
   }
-  
+
+  &__detail {
+    flex: 1;
+    min-width: 0;
+    @include mono(11px);
+    @include truncate;
+    color: var(--color-text-secondary);
+  }
+
   &__value {
-    font-size: $font-size-sm;
-    font-weight: $font-weight-semibold;
-    color: $text-primary;
-    font-family: $font-family-mono;
+    @include mono(14px);
+    font-weight: 600;
   }
-  
+
   &__bar {
-    height: 6px;
-    background-color: $bg-primary;
-    border-radius: $radius-sm;
+    height: 8px;
+    background-color: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-sm);
     overflow: hidden;
   }
-  
+
   &__fill {
     height: 100%;
-    border-radius: $radius-sm;
-    transition: width $transition-base ease;
-  }
-  
-  &__subtitle {
-    display: block;
-    margin-top: $spacing-02;
-    font-size: $font-size-xs;
-    color: $text-tertiary;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    background-color: var(--gauge-color);
+    transition: width var(--transition-base);
   }
 }
 </style>

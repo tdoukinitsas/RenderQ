@@ -164,24 +164,40 @@ def apply(layer):
         render.use_overwrite = True
 
 
+def output_file(frame):
+    """Full path of the scene's output for a frame."""
+    return os.path.abspath(bpy.path.abspath(render.frame_path(frame=frame)))
+
+
 def frame_state(frames):
-    """Frames whose output already exists; removes 0-byte placeholders left by interrupted renders."""
-    done, removed = [], 0
+    """Frames whose output already exists, and their files; removes 0-byte placeholders of interrupted renders."""
+    done, files, removed = [], [], 0
     for f in frames:
-        path = render.frame_path(frame=f)
+        path = output_file(f)
         try:
             size = os.path.getsize(path)
         except OSError:
             continue
         if size > 0:
             done.append(f)
+            files.append(path)
         elif CFG.get('skipExisting', True):
             try:
                 os.remove(path)
                 removed += 1
             except OSError:
                 pass
-    return done, removed
+    return done, files, removed
+
+
+def report_frame(written_scene, *_):
+    """After each frame is saved: which of the files Blender lists is the scene's own output."""
+    try:
+        frame = written_scene.frame_current
+        output = None if render.is_movie_format else output_file(frame)
+        print('RENDERQ_FRAME:' + json.dumps({'frame': frame, 'output': output}), flush=True)
+    except Exception as e:   # noqa: BLE001 - only the preview needs this
+        log('WARNING output path of the frame unknown:', e)
 
 
 def probe():
@@ -190,9 +206,10 @@ def probe():
     for layer in (CFG.get('splitLayers') or [None]):
         apply(layer)
         movie = bool(render.is_movie_format)
-        done, removed = ([], 0) if movie else frame_state(frames)
+        done, files, removed = ([], [], 0) if movie else frame_state(frames)
         report['layers'][layer or ''] = {
             'done': done,
+            'files': files,
             'removedPlaceholders': removed,
             'movie': movie,
             'output': bpy.path.abspath(render.filepath),
@@ -206,6 +223,7 @@ if CFG.get('mode') == 'probe':
     probe()
 else:
     apply(CFG.get('layer'))
+    bpy.app.handlers.render_write.append(report_frame)
     log('ready', json.dumps({'layer': CFG.get('layer'), 'engine': render.engine,
                              'output': bpy.path.abspath(render.filepath),
                              'viewLayers': [vl.name for vl in scene.view_layers if vl.use]}))

@@ -10,11 +10,7 @@
     >
       <div class="modal__header">
         <h2 id="shortcuts-title">Keyboard Shortcuts</h2>
-        <button class="btn btn--ghost btn--icon" @click="$emit('close')" aria-label="Close" title="Close (Esc)">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
-          </svg>
-        </button>
+        <button class="btn btn--ghost btn--icon" aria-label="Close" title="Close (Esc)" @click="$emit('close')"><AppIcon name="close" :size="20" /></button>
       </div>
 
       <div class="modal__body shortcuts-modal__body">
@@ -85,6 +81,8 @@ const groups = [
     title: 'Preview',
     items: [
       { keys: ['←', '→'], action: 'Previous / next rendered frame' },
+      { keys: ['P'], action: 'Play or stop the sequence' },
+      { keys: ['A'], action: 'ACES view of EXR files on or off' },
       { keys: ['F'], action: 'Full view (Esc to leave)' },
       { keys: ['0'], action: 'Zoom to fit' },
       { keys: ['1'], action: 'Actual size (100%)' },
@@ -94,9 +92,9 @@ const groups = [
   {
     title: 'Layout',
     items: [
-      { keys: ['Tab'], action: 'Focus a panel divider, then ←/→ or ↑/↓ to resize it' },
-      { keys: ['Enter'], action: 'On a divider: hide or show the panel' },
-      { keys: ['Double-click'], action: 'On a divider: reset to the default size' },
+      { keys: ['Tab'], action: 'Focus a divider, then ←/→ or ↑/↓ to resize the panes' },
+      { keys: ['Enter'], action: 'On a divider: hide the queue / preview' },
+      { keys: ['Double-click'], action: 'On a divider: back to the default sizes' },
       { keys: ['?', 'F1'], action: 'Show these shortcuts' },
     ],
   },
@@ -104,80 +102,61 @@ const groups = [
 </script>
 
 <style lang="scss">
-.modal.shortcuts-modal {
-  max-width: 920px;
+.shortcuts-modal {
+  max-width: 820px;
 
-  &:focus {
-    outline: none;
-  }
-
-  .shortcuts-modal__body {
+  &__body {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-    align-content: start;
-    gap: $spacing-05 $spacing-07;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: var(--spacing-lg) var(--spacing-xl);
   }
 }
 
-.shortcuts-group {
-  h3 {
-    font-size: $font-size-xs;
-    font-weight: $font-weight-semibold;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: $text-tertiary;
-    margin-bottom: $spacing-03;
-  }
-
-  dl {
-    display: flex;
-    flex-direction: column;
-    gap: $spacing-02;
-  }
+.shortcuts-group h3 {
+  @include overline;
+  margin-bottom: var(--spacing-sm);
 }
 
 .shortcuts-row {
-  display: grid;
-  grid-template-columns: 160px 1fr;
-  align-items: baseline;
-  gap: $spacing-04;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  min-height: 30px;
+  font-size: 13px;
 
   dt {
+    flex: 0 0 150px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: $spacing-01;
+    gap: 3px;
   }
 
-  dd {
-    font-size: $font-size-sm;
-    color: $text-secondary;
-  }
+  dd { color: var(--color-text-secondary); }
 
   kbd {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-width: 22px;
-    padding: 1px 6px;
-    font-family: $font-family-mono;
-    font-size: $font-size-xs;
-    text-align: center;
-    color: $text-primary;
-    background-color: $bg-tertiary;
-    border: 1px solid $border-strong;
-    border-bottom-width: 2px;
-    border-radius: $radius-md;
+    height: 22px;
+    padding: 0 6px;
+    @include mono(11px);
+    background-color: var(--color-background);
+    border: 1px solid var(--color-border);
+    border-radius: var(--border-radius-sm);
   }
 }
 
 .shortcuts-or {
-  font-size: $font-size-xs;
-  color: $text-tertiary;
-  margin: 0 $spacing-02;
+  margin: 0 2px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
 }
 
 .shortcuts-note {
   grid-column: 1 / -1;
-  font-size: $font-size-xs;
-  color: $text-tertiary;
+  font-size: 12px;
+  color: var(--color-text-secondary);
 }
 </style>

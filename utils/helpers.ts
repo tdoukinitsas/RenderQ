@@ -5,34 +5,22 @@
  * Supports formats like: "1-10", "1,5,10", "1-10, 20-30, 50"
  */
 export function parseFrameRanges(rangeString: string): number[] {
-  if (!rangeString || rangeString.trim() === '') {
-    return [];
-  }
-  
-  const frames: number[] = [];
-  const parts = rangeString.split(',').map(s => s.trim());
-  
-  for (const part of parts) {
+  const frames = new Set<number>();
+  for (const part of (rangeString || '').split(',')) {
+    const [start, end] = part.split('-').map(s => parseInt(s.trim(), 10));
+    if (Number.isNaN(start)) continue;
     if (part.includes('-')) {
-      const [startStr, endStr] = part.split('-').map(s => s.trim());
-      const start = parseInt(startStr);
-      const end = parseInt(endStr);
-      if (!isNaN(start) && !isNaN(end)) {
-        for (let i = start; i <= end; i++) {
-          if (!frames.includes(i)) {
-            frames.push(i);
-          }
-        }
-      }
+      if (!Number.isNaN(end)) for (let i = start; i <= end; i++) frames.add(i);
     } else {
-      const frame = parseInt(part);
-      if (!isNaN(frame) && !frames.includes(frame)) {
-        frames.push(frame);
-      }
+      frames.add(start);
     }
   }
-  
-  return frames.sort((a, b) => a - b);
+  return [...frames].sort((a, b) => a - b);
+}
+
+/** The frames a job renders: its own range, or the scene's */
+export function jobFrames(job: { useCustomFrameRange: boolean; frameRanges: string; originalFrameStart: number; originalFrameEnd: number }): number[] {
+  return parseFrameRanges(job.useCustomFrameRange ? job.frameRanges : `${job.originalFrameStart}-${job.originalFrameEnd}`);
 }
 
 /**
@@ -96,10 +84,17 @@ export function formatBytes(bytes: number): string {
 }
 
 /**
- * Get file name from a full path
+ * Get file name from a full path (either kind of separator: agents also send C:/folder/file)
  */
 export function getFileName(path: string): string {
-  return path.split('\\').pop() || path.split('/').pop() || path;
+  return String(path || '').split(/[\\/]/).filter(Boolean).pop() || path;
+}
+
+/**
+ * A path as Explorer shows it: agents and scripts may send C:/folder/file on Windows
+ */
+export function tidyPath(path: string): string {
+  return /^([a-z]:[\\/]|\/\/)/i.test(path) ? path.replace(/\//g, '\\') : path;
 }
 
 /**

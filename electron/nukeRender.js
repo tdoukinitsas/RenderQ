@@ -4,8 +4,8 @@
  * A job runs renderq_nuke.py in Nuke's terminal mode (-t) instead of `nuke -x`:
  *   - `-x` gives up on any error while loading the comp (a gizmo knob expression, say), where the GUI
  *     carries on; the helper loads like the GUI and reports those errors instead,
- *   - the helper renders only the chosen Write nodes, skips frames already on disk and writes a small
- *     JPEG of every finished frame for the preview,
+ *   - the helper renders only the chosen Write nodes, skips frames already on disk and, for formats RenderQ
+ *     can't show (DPX, Cineon, ...), writes a small JPEG of every finished frame for the preview,
  *   - Indie allows only 10 Python Node objects per session: the helper does everything through TCL.
  * The licence mode comes from the settings, or is found automatically: .nkind -> Indie, .nknc -> NC, and
  * for .nk the modes are tried in turn until one does not fail with a licence error.
@@ -16,7 +16,7 @@
  * an error, here when Nuke exits on it). Skipped frames get one more try at the end of the job (a later job in
  * the queue may depend on them); those that fail again are reported as failed. A failing movie fails the job.
  *
- * Nothing in here depends on Electron; main.js injects process spawning, IPC sending and previews.
+ * Nothing in here depends on Electron; main.js injects process spawning and IPC sending.
  */
 const fs = require('fs');
 const path = require('path');
@@ -73,7 +73,7 @@ class NukeRenderJob {
    * @param {boolean} o.skipFailedFrames  skip a frame that keeps failing instead of failing the job
    * @param {object} o.deps          { spawn(cmd,args,opts,meta), send(channel,data), kill(proc),
    *                                  makeTempDir(prefix), removeDir(dir), previewDir?(jobId,{reset}),
-   *                                  readPreview?(path), setCurrentProcess?(proc|null), log?(...args) }
+   *                                  setCurrentProcess?(proc|null), log?(...args) }
    */
   constructor(o) {
     this.appPath = o.appPath;
@@ -243,6 +243,7 @@ class NukeRenderJob {
       if (this.state !== 'running') return this._finishInterrupted();
       const writes = this._selectedWrites(probe.writes);
       const images = writes.filter((w) => !w.movie);
+      this.spaces = new Map(writes.map((w) => [w.name, w.colorspace || '']));
       const skip = this.settings.skipExisting !== false;
       const done = new Set();
       if (skip && images.length && !writes.some((w) => w.movie)) {
@@ -263,6 +264,11 @@ class NukeRenderJob {
       for (let i = 0; i < missing.length; i += chunkSize || missing.length || 1) {
         queue.push({ frames: missing.slice(i, i + (chunkSize || missing.length)), starts: 0 });
       }
+      const files = [];             // frames on disk from an earlier render belong to the job's preview too
+      images.forEach((w, i) => (w.done || []).forEach((frame, k) => {
+        if (done.has(frame) && w.files?.[k]) files.push({ frame, path: path.normalize(w.files[k]), main: i === 0, space: w.colorspace || '' });
+      }));
+      if (files.length) this._send('job-files', { files });
       let doneCount = total - missing.length;
       const skipped = doneCount;
       this._log(`${total} frame(s) of ${writes.map((w) => w.name).join(', ')}: ${skipped} already rendered, ` +
@@ -477,16 +483,15 @@ class NukeRenderJob {
       }
       progress({ frameDone: true });
       if (!info) return;
+      const files = info.movie ? [] : Object.entries(info.outputs || {}).map(([write, file]) => ({
+        frame: info.frame, path: path.normalize(file), main: file === info.output, space: this.spaces.get(write) || '',
+        ...(file === info.output && info.preview ? { previewPath: info.preview } : {}),
+      }));
       this._send('frame-rendered', {
-        frame: info.frame, outputPath: info.output, previewPath: info.preview || null,
+        frame: info.frame, outputPath: info.output, files,
         currentFrameIndex: getDone() - 1, totalFrames: total, doneCount: getDone(),
         renderedCount: this.rendered, elapsedMs: Date.now() - this.startedAt,
       });
-      if (info.preview && this.deps.readPreview) {
-        this.deps.readPreview(info.preview)
-          .then((data) => this._send('frame-preview', { outputPath: info.preview, data }))
-          .catch((e) => this._log('preview failed:', e?.message || e));
-      }
     };
 
     const onLine = (line) => {

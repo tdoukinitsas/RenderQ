@@ -14,7 +14,8 @@ config.json:
     writes          Write node names to render ([] = the Write nodes enabled in the comp)
     skipExisting    don't render frames whose output file exists (image sequences only)
     ignoreLoadErrors  keep going when loading the comp reports errors (like the GUI does)
-    preview         {"dir": folder, "width": px} - also write a small JPEG of every finished frame
+    preview         {"dir": folder, "width": px} - also write a small JPEG of every finished frame whose
+                    format RenderQ can't show (DPX, Cineon, ...)
     preRenderPython code run after the comp is loaded (nuke, tcl available)
     skipFailedFrames  a frame that fails frameAttempts times is reported (RENDERQ_FRAME_FAILED) and skipped
                     instead of ending the render
@@ -33,6 +34,7 @@ import nuke
 
 WRITE_CLASSES = ("Write", "DeepWrite", "WriteGeo", "GenerateLUT")
 FRAME_ATTEMPTS = 2
+DISPLAYABLE = (".exr", ".jpg", ".jpeg", ".png", ".tif", ".tiff")   # formats RenderQ's preview opens itself
 MOVIE_TYPES = ("mov", "mov32", "mov64", "ffmpeg", "mxf", "mp4", "avi", "mkv", "webm")
 
 
@@ -96,6 +98,8 @@ def describe_writes(frames):
             "first": int(float(knob(nid, "first") or 0)) if use_limit else None,
             "last": int(float(knob(nid, "last") or 0)) if use_limit else None,
             "renderOrder": int(float(knob(nid, "render_order") or 1)),
+            # how the preview has to read the file; "raw" writes the comp's working space
+            "colorspace": "scene_linear" if knob(nid, "raw") in ("true", "1") else knob(nid, "colorspace"),
         }
         out.append(w)
     return out
@@ -108,18 +112,19 @@ def write_frames(w, frames):
 
 
 def done_frames(w, frames):
-    """Frames of an image-sequence Write whose file exists (a 0-byte file is an interrupted write)."""
+    """Frames of an image-sequence Write whose file exists (a 0-byte file is an interrupted write), and the files."""
     if w["movie"] or not w["hasFrameNumber"] or w["class"] == "WriteGeo":
-        return []
-    done = []
+        return [], []
+    done, files = [], []
     for f in write_frames(w, frames):
         p = output_path(w, f)
         try:
             if os.path.getsize(p) > 0:
                 done.append(f)
+                files.append(p)
         except OSError:
             pass
-    return done
+    return done, files
 
 
 def open_script(cfg):
@@ -202,7 +207,7 @@ def probe(cfg):
     fmt = knob("root", "format").split()
     writes = describe_writes(frames)
     for w in writes:
-        w["done"] = done_frames(w, frames)
+        w["done"], w["files"] = done_frames(w, frames)
     report = {
         "nukeVersion": nuke.NUKE_VERSION_STRING,
         "first": int(float(knob("root", "first_frame") or 1)),
@@ -254,7 +259,8 @@ def render(cfg):
             continue
         say("RENDERQ_FRAME", f)
         names = [w["name"] for w, _ in todo]
-        src = next((w["name"] for w, _ in todo if w["class"] == "Write"), None) if preview else None
+        needed = preview and os.path.splitext(todo[0][1])[1].lower() not in DISPLAYABLE
+        src = next((w["name"] for w, _ in todo if w["class"] == "Write"), None) if needed else None
         if src:
             tcl("input RenderQ_PreviewScale 0 %s" % src)
             names.append("RenderQ_PreviewWrite")

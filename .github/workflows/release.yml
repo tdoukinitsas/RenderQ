@@ -125,7 +125,7 @@ jobs:
             dist-electron/*.AppImage
             dist-electron/*.deb
             dist-electron/*.rpm
-            dist-electron/latest-linux.yml
+            dist-electron/latest-linux*.yml
 
   release:
     name: Create GitHub Release
@@ -137,6 +137,22 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: artifacts
+
+      # RenderQ updates itself from the files that latest*.yml name. GitHub renames files with spaces, so a name that
+      # isn't here exactly would be a dead link in every installed copy (as it was for Windows up to 2.6.0).
+      - name: Check the update files
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s globstar nullglob
+          for wanted in latest.yml latest-mac.yml latest-linux.yml latest-linux-arm64.yml; do
+            found=(artifacts/**/"$wanted")
+            [ ${#found[@]} -eq 1 ] || { echo "::error::$wanted is missing"; exit 1; }
+            while read -r name; do
+              match=(artifacts/**/"$name")
+              [ ${#match[@]} -eq 1 ] && [[ "$name" != *" "* ]] || { echo "::error::$wanted names $name, which isn't part of the release"; exit 1; }
+            done < <(sed -n 's/^ *- url: *//p' "${found[0]}")
+          done
 
       - name: Create/Update Release and upload assets
         uses: softprops/action-gh-release@v2

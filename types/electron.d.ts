@@ -1,6 +1,7 @@
 // Type definitions for the Electron API exposed to the renderer
 
 import type { ApplicationType, AppInstallation } from './applications';
+import type { RenderedFile } from '../utils/renderOutputs';
 
 // Re-export for convenience
 export type { ApplicationType, AppInstallation };
@@ -117,9 +118,21 @@ export interface RenderProgressData {
 export interface FrameRenderedData {
   jobId: string;
   frame: number;
-  outputPath: string;
+  /** The scene's own output file (null when the scene only writes through File Output nodes) */
+  outputPath: string | null;
+  /** Blender, Nuke: every file written for the frame */
+  files?: RenderedFile[];
+  /** Blender, separate view layers: the layer this frame belongs to */
+  layer?: string | null;
   currentFrameIndex: number;
   totalFrames: number;
+}
+
+/** Frames of a job that were on disk already (Blender, Nuke) */
+export interface JobFilesData {
+  jobId: string;
+  layer?: string | null;
+  files: RenderedFile[];
 }
 
 export interface RenderCompleteData {
@@ -189,6 +202,27 @@ export interface ImageReadResult {
   data?: string;
   path?: string;
   error?: string;
+}
+
+export interface ExrLayer {
+  id: string;
+  label: string;
+  kind: 'colour' | 'crypto' | 'normal' | 'vector' | 'depth' | 'grey';
+}
+
+export interface ExrImageResult extends ImageReadResult {
+  /** Size of the frame in the file (the picture may be smaller, see maxSize) */
+  width?: number;
+  height?: number;
+  layer?: string;
+  layers?: ExrLayer[];
+  kind?: ExrLayer['kind'];
+  /** What the picture was read as, and how that was found out (colour layers) */
+  space?: { label: string; how: string } | null;
+  /** The layer holds nothing on this frame (a black picture) */
+  empty?: boolean;
+  /** A newer request of the same group replaced this one */
+  superseded?: boolean;
 }
 
 export interface ElectronAPI {
@@ -271,14 +305,28 @@ export interface ElectronAPI {
   // FILES
   // ============================================================
   watchOutputDir(outputDir: string): Promise<{ success: boolean; error?: string }>;
-  readImage(imagePath: string): Promise<ImageReadResult>;
+  /** maxSize: longest side of the picture (playback) */
+  readImage(imagePath: string, options?: { maxSize?: number }): Promise<ImageReadResult>;
   openInExplorer(filePath: string): Promise<{ success: boolean }>;
   
   // ============================================================
   // EXR LAYERS
   // ============================================================
-  getExrLayers(params: { blenderPath?: string; exrPath: string }): Promise<{ success: boolean; layers?: string[]; error?: string }>;
-  readExrLayer(params: { blenderPath?: string; exrPath: string; layer?: string }): Promise<ImageReadResult>;
+  getExrLayers(params: { exrPath: string }): Promise<{ success: boolean; layers?: ExrLayer[]; error?: string }>;
+  readExrLayer(params: {
+    exrPath: string;
+    /** Layer id; another file's id or a name finds the closest one, empty: the main picture */
+    layer?: string;
+    /** Through the ACES 2.0 SDR display transform instead of plain sRGB */
+    aces?: boolean;
+    maxSize?: number;
+    /** Colour space the application wrote the file in */
+    hint?: string;
+    /** Colour space of files that don't say (Settings) */
+    untagged?: string;
+    /** Waiting requests of the same group are dropped for the newest one */
+    group?: string;
+  }): Promise<ExrImageResult>;
   
   // ============================================================
   // VIDEO
@@ -295,7 +343,7 @@ export interface ElectronAPI {
   onRenderPaused(callback: (data: { jobId: string }) => void): void;
   onRenderOutput(callback: (data: { jobId: string; output: string }) => void): void;
   onFrameRendered(callback: (data: FrameRenderedData) => void): void;
-  onFramePreview(callback: (data: { jobId: string; outputPath: string; data: string }) => void): void;
+  onJobFiles(callback: (data: JobFilesData) => void): void;
   onNewFrameAvailable(callback: (data: { path: string; filename: string }) => void): void;
 
   // Process + log monitoring
@@ -306,7 +354,16 @@ export interface ElectronAPI {
   onProcessUpdate?: (callback: (data: any) => void) => void;
   onAppLog?: (callback: (data: { line: string }) => void) => void;
   
-  // Remove listeners
+  // Updates
+  getUpdateState(): Promise<UpdateState>;
+  onUpdateState(callback: (state: UpdateState) => void): void;
+  /** Finds out whether there is a new version; the answer is in the state. Not successful: couldn't reach GitHub */
+  checkForUpdates(): Promise<{ success: boolean }>;
+  downloadUpdate(): Promise<void>;
+  /** Closes RenderQ and installs the downloaded update */
+  installUpdate(): Promise<void>;
+  openUpdatePage(page: 'whats-new' | 'download'): Promise<void>;
+
   // MCP server (agents)
   mcpGetStatus(): Promise<McpServerStatus | null>;
   mcpGetClients(): Promise<{ success: boolean; clients?: McpClientStatus[]; error?: string }>;
@@ -322,6 +379,20 @@ export interface ElectronAPI {
   copyText(text: string): void;
 
   removeAllListeners(channel: string): void;
+}
+
+export interface UpdateState {
+  /** unavailable: RenderQ runs from its source code and can't be updated */
+  phase: 'unavailable' | 'idle' | 'available' | 'downloading' | 'ready' | 'failed';
+  currentVersion: string;
+  /** The new version, when there is one */
+  version: string | null;
+  /** Of the download */
+  percent: number;
+  /** False on macOS: the user downloads the new version from the website */
+  canInstall: boolean;
+  /** Installing closes the MCP server that connected agents use */
+  closesAgents: boolean;
 }
 
 export interface McpServerStatus {

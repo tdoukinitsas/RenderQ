@@ -1,6 +1,6 @@
 {
   "name": "renderq",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "A desktop application for managing multi-application render queues - Blender, Cinema 4D, Houdini, After Effects, and Nuke",
   "main": "electron/main.js",
   "author": {
@@ -20,7 +20,6 @@
     "electron:preview": "npm run generate:electron && electron ."
   },
   "dependencies": {
-    "@carbon/icons-vue": "^10.92.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@pinia/nuxt": "^0.5.1",
     "electron-store": "^8.1.0",
@@ -145,6 +144,7 @@
     },
     "nsis": {
       "include": "installer/installer.nsh",
+      "artifactName": "${productName}-Setup-${version}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     }

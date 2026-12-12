@@ -1,13 +1,14 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu, nativeTheme } = require('electron');
 const path = require('path');
 const { spawn, exec, execFile } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const Store = require('electron-store');
 const sharp = require('sharp');
-const { autoUpdater } = require('electron-updater');
+const { setupUpdater } = require('./updater');
 const { BlenderRenderJob } = require('./blenderRender');
 const { NukeRenderJob, detectNukeLicenses } = require('./nukeRender');
+const { ExrPreview } = require('./exr/exrPreview');
 const { McpHost } = require('./mcpServer');
 const mcpClients = require('./mcpClients');
 
@@ -64,6 +65,12 @@ let mainWindow;
 let currentRenderProcess = null;
 let currentRunnerJob = null;   // BlenderRenderJob / NukeRenderJob while such a queue item runs
 let isPaused = false;
+
+// EXR previews are decoded in worker threads: a few when the computer is free, fewer next to a render
+const exrPreview = new ExrPreview({
+  sharp,
+  workers: () => (currentRenderProcess ? 2 : Math.max(2, Math.min(6, Math.floor(os.cpus().length / 3)))),
+});
 
 // Kill a render process and everything it started (Blender, aerender, ...).
 function killProcessTree(proc) {
@@ -237,32 +244,6 @@ function makeTempDirSync(prefix) {
   return fs.mkdtempSync(path.join(base, `${safePrefix}_`));
 }
 
-async function waitForStableFile(filePath, { timeoutMs = 3000, intervalMs = 150, stableIterations = 2 } = {}) {
-  const deadline = Date.now() + timeoutMs;
-  let lastSize = -1;
-  let stableCount = 0;
- 
-  while (Date.now() < deadline) {
-    try {
-      const stat = fs.statSync(filePath);
-      const size = stat.size;
-      if (size > 0 && size === lastSize) {
-        stableCount += 1;
-        if (stableCount >= stableIterations) return;
-      } else {
-        stableCount = 0;
-      }
-      lastSize = size;
-    } catch (e) {
-      // file may not exist yet
-      stableCount = 0;
-      lastSize = -1;
-    }
- 
-    await new Promise((r) => setTimeout(r, intervalMs));
-  }
-}
-
 // Check if we're in development mode
 // Use ELECTRON_IS_DEV env var or check if we have .output/public
 const isDev = process.env.ELECTRON_IS_DEV === '1' || 
@@ -272,6 +253,15 @@ console.log('Is Development:', isDev);
 console.log('NODE_ENV:', process.env.NODE_ENV);
 console.log('app.isPackaged:', app.isPackaged);
 
+// Appearance setting -> the window frame, menus and the colour shown before the page has loaded
+function applyTheme(settings) {
+  const theme = ['light', 'system'].includes(settings?.theme) ? settings.theme : 'dark';
+  nativeTheme.themeSource = theme;
+  const background = nativeTheme.shouldUseDarkColors ? '#161616' : '#ebebeb';
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setBackgroundColor(background);
+  return background;
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1400,
@@ -279,7 +269,7 @@ function createWindow() {
     minWidth: 1000,
     minHeight: 700,
     title: 'RenderQ',
-    backgroundColor: '#161616',
+    backgroundColor: applyTheme(store.get('settings')),
     frame: true,
     titleBarStyle: 'default',
     webPreferences: {
@@ -409,94 +399,15 @@ function createApplicationMenu() {
   Menu.setApplicationMenu(menu);
 }
 
-// ============================================================
-// AUTO-UPDATER SETUP
-// ============================================================
-
-function setupAutoUpdater() {
-  // Configure auto-updater
-  autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = true;
-
-  autoUpdater.on('checking-for-update', () => {
-    console.log('Checking for updates...');
-  });
-
-  autoUpdater.on('update-available', (info) => {
-    console.log('Update available:', info.version);
-    
-    // Show dialog to ask user if they want to download
-    dialog.showMessageBox(mainWindow, {
-      type: 'info',
-      title: 'Update Available',
-      message: `A new version (${info.version}) is available!`,
-      detail: 'Would you like to download and install it now?',
-      buttons: ['Download', 'Later'],
-      defaultId: 0,
-      cancelId: 1
-    }).then((result) => {
-      if (result.response === 0) {
-        autoUpdater.downloadUpdate();
-      }
-    });
-  });
-
-  autoUpdater.on('update-not-available', () => {
-    console.log('No updates available');
-  });
-
-  autoUpdater.on('download-progress', (progressObj) => {
-    console.log(`Download progress: ${Math.round(progressObj.percent)}%`);
-    
-    // Update taskbar progress on Windows
-    if (mainWindow && process.platform === 'win32') {
-      mainWindow.setProgressBar(progressObj.percent / 100);
-    }
-  });
-
-  autoUpdater.on('update-downloaded', (info) => {
-    console.log('Update downloaded:', info.version);
-    
-    // Reset taskbar progress
-    if (mainWindow && process.platform === 'win32') {
-      mainWindow.setProgressBar(-1);
-    }
-    
-    // Show dialog to ask user if they want to install now
-    dialog.showMessageBox(mainWindow, {
-      type: 'info',
-      title: 'Update Ready',
-      message: `Version ${info.version} has been downloaded.`,
-      detail: 'The update will be installed when you quit the application. Would you like to restart now?',
-      buttons: ['Restart Now', 'Later'],
-      defaultId: 0,
-      cancelId: 1
-    }).then((result) => {
-      if (result.response === 0) {
-        autoUpdater.quitAndInstall();
-      }
-    });
-  });
-
-  autoUpdater.on('error', (error) => {
-    console.error('Auto-updater error:', error);
-  });
-
-  // Check for updates (only in production)
-  if (!isDev && app.isPackaged) {
-    // Delay update check to not interfere with app startup
-    setTimeout(() => {
-      autoUpdater.checkForUpdates().catch((err) => {
-        console.error('Failed to check for updates:', err);
-      });
-    }, 5000);
-  }
-}
-
 app.whenReady().then(() => {
   setupMcpServer();
   createWindow();
-  setupAutoUpdater();
+  setupUpdater({
+    getWindow: () => mainWindow,
+    isRendering: () => currentRenderProcess !== null,
+    // The Windows installer has to close the agents' MCP servers too (installer/installer.nsh)
+    closesAgents: () => platform === 'win32' && !!mcpHost?.getStatus()?.enabled,
+  });
 });
 
 // ============================================================
@@ -1960,10 +1871,6 @@ async function startBlenderRender({ appPath, sceneFile, frameRanges, jobId, appS
       makeTempDir: makeTempDirSync,
       removeDir: safeRmSync,
       setCurrentProcess: (proc) => { currentRenderProcess = proc; },
-      previewExr: async (exrPath, { allowBlender }) => {
-        await waitForStableFile(exrPath, { timeoutMs: 5000, intervalMs: 200, stableIterations: 2 });
-        return convertExrToPngBase64(exrPath, appPath, 'Combined', { allowBlender });
-      },
       log: (...args) => console.log(...args),
     },
   });
@@ -2361,7 +2268,6 @@ function nukeJobDeps() {
       ensureDirSync(dir);
       return dir;
     },
-    readPreview: async (jpgPath) => `data:image/jpeg;base64,${(await fs.promises.readFile(jpgPath)).toString('base64')}`,
     log: (...args) => console.log(...args),
   };
 }
@@ -2910,52 +2816,10 @@ ipcMain.handle('get-settings', async () => {
 // Save settings
 ipcMain.handle('save-settings', async (event, settings) => {
   store.set('settings', settings);
+  applyTheme(settings);
   // MCP server: enabled / port / script permission live in the settings
   await mcpHost?.applySettings(settings).catch((err) => console.error('[MCP] Failed to apply settings:', err));
   return { success: true };
-});
-
-// ============================================================
-// AUTO-UPDATE IPC HANDLERS
-// ============================================================
-
-// Check for updates manually
-ipcMain.handle('check-for-updates', async () => {
-  if (isDev || !app.isPackaged) {
-    return { success: false, error: 'Updates only available in production builds' };
-  }
-  
-  try {
-    const result = await autoUpdater.checkForUpdates();
-    return { 
-      success: true, 
-      updateAvailable: result?.updateInfo?.version !== app.getVersion(),
-      currentVersion: app.getVersion(),
-      latestVersion: result?.updateInfo?.version 
-    };
-  } catch (error) {
-    return { success: false, error: error.message };
-  }
-});
-
-// Download available update
-ipcMain.handle('download-update', async () => {
-  try {
-    await autoUpdater.downloadUpdate();
-    return { success: true };
-  } catch (error) {
-    return { success: false, error: error.message };
-  }
-});
-
-// Install downloaded update
-ipcMain.handle('install-update', async () => {
-  try {
-    autoUpdater.quitAndInstall();
-    return { success: true };
-  } catch (error) {
-    return { success: false, error: error.message };
-  }
 });
 
 // Get current app version
@@ -3000,406 +2864,22 @@ ipcMain.handle('watch-output-dir', async (event, outputDir) => {
   }
 });
 
-function readNullTerminatedString(buffer, offset) {
-  let end = offset;
-  while (end < buffer.length && buffer[end] !== 0) end++;
-  const value = buffer.toString('utf8', offset, end);
-  return { value, nextOffset: Math.min(end + 1, buffer.length) };
-}
-
-function parseExrChannelNamesFromBuffer(buffer) {
-  // Minimal OpenEXR header parser.
-  // We only need the "channels" chlist attribute to derive pass/layer names.
-  if (!Buffer.isBuffer(buffer) || buffer.length < 16) return [];
-
-  const channelNames = [];
-  let offset = 8; // magic (4) + version (4)
-
-  const isAttrNameByte = (b) => {
-    // attribute names are ASCII and often include: letters, digits, _, /, :, ., -
-    return (
-      (b >= 48 && b <= 57) ||
-      (b >= 65 && b <= 90) ||
-      (b >= 97 && b <= 122) ||
-      b === 95 || // _
-      b === 47 || // /
-      b === 58 || // :
-      b === 46 || // .
-      b === 45    // -
-    );
-  };
-
-  const looksLikeAttributeName = (start) => {
-    if (start >= buffer.length) return false;
-    if (buffer[start] === 0) return false;
-    const maxLen = Math.min(start + 256, buffer.length);
-    let i = start;
-    while (i < maxLen && buffer[i] !== 0) {
-      if (!isAttrNameByte(buffer[i])) return false;
-      i++;
-    }
-    // require a terminating null within a reasonable distance
-    return i < maxLen && buffer[i] === 0;
-  };
-
-  // Multipart EXRs contain multiple consecutive headers (one per part).
-  // We read channel lists from every header until the data/offset tables begin.
-  while (looksLikeAttributeName(offset)) {
-    while (offset < buffer.length) {
-      const nameRes = readNullTerminatedString(buffer, offset);
-      const attrName = nameRes.value;
-      offset = nameRes.nextOffset;
-
-      if (!attrName) break; // end of this part's header
-      if (offset >= buffer.length) return channelNames;
-
-      const typeRes = readNullTerminatedString(buffer, offset);
-      const attrType = typeRes.value;
-      offset = typeRes.nextOffset;
-      if (offset + 4 > buffer.length) return channelNames;
-
-      const attrSize = buffer.readUInt32LE(offset);
-      offset += 4;
-
-      const valueStart = offset;
-      const valueEnd = Math.min(offset + attrSize, buffer.length);
-      offset = valueEnd;
-
-      if (attrName === 'channels' && attrType === 'chlist') {
-        let p = valueStart;
-        while (p < valueEnd) {
-          const chRes = readNullTerminatedString(buffer, p);
-          const chName = chRes.value;
-          p = chRes.nextOffset;
-          if (!chName) break;
-          channelNames.push(chName);
-
-          if (p + 16 > valueEnd) break;
-          p += 16;
-        }
-      }
-    }
-
-    // If another header starts immediately after, loop again.
-    // Otherwise we've likely reached the offset tables.
-  }
-
-  return channelNames;
-}
-
-function deriveExrLayerNamesFromChannels(channelNames) {
-  // Blender multipart EXRs commonly use names like: "ViewLayer.Combined.R".
-  // We expose the pass name ("Combined") as the selectable "layer" in the UI.
-  const layers = new Set();
-
-  for (const channelName of channelNames) {
-    const parts = String(channelName).split('.');
-    if (parts.length >= 3) {
-      layers.add(parts[1]);
-      continue;
-    }
-    if (parts.length === 2) {
-      layers.add(parts[0]);
-      continue;
-    }
-    if (['R', 'G', 'B', 'A'].includes(parts[0])) {
-      layers.add('Combined');
-    }
-  }
-
-  const list = Array.from(layers);
-  if (list.length === 0) return ['Combined'];
-  list.sort((a, b) => {
-    if (a === 'Combined') return -1;
-    if (b === 'Combined') return 1;
-    return a.localeCompare(b);
-  });
-  return list;
-}
-
-async function getExrLayersFromFile(exrPath) {
-  const buffer = fs.readFileSync(exrPath);
-  const channels = parseExrChannelNamesFromBuffer(buffer);
-  return deriveExrLayerNamesFromChannels(channels);
-}
-
-async function convertExrToPngBase64(exrPath, blenderPath, layer = 'Combined', { allowBlender = true } = {}) {
-  // First try sharp (works on some platforms/builds).
-  try {
-    const pngBuffer = await sharp(exrPath)
-      .toColorspace('srgb')
-      .png()
-      .toBuffer();
-
-    return `data:image/png;base64,${pngBuffer.toString('base64')}`;
-  } catch (sharpError) {
-    // Fall back to Blender conversion for Windows + Blender multipart EXRs.
-    if (!allowBlender) throw sharpError;   // caller retries later, when no Blender render is running
-    console.warn('Sharp EXR decode failed, falling back to Blender:', sharpError?.message || sharpError);
-  }
-
-  if (!blenderPath || !fs.existsSync(blenderPath)) {
-    throw new Error('Unable to decode EXR: sharp does not support EXR on this platform and Blender path is not configured.');
-  }
-  if (!fs.existsSync(exrPath)) {
-    throw new Error('EXR file not found');
-  }
-
-  // Dedicated temp workspace per conversion so Blender temp files do not collide.
-  const tempWorkDir = makeTempDirSync('renderq_exr_convert');
-  ensureDirSync(tempWorkDir);
-  const tempPyPath = path.join(tempWorkDir, 'convert.py');
-  const tempPngPath = path.join(tempWorkDir, 'out.png');
-
-  const pythonScript = `
-import sys
-import json
-import argparse
-import math
-
-def main():
-    argv = sys.argv
-    argv = argv[argv.index('--') + 1:] if '--' in argv else []
-
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--exr', required=True)
-    parser.add_argument('--out', required=True)
-    parser.add_argument('--layer', default='Combined')
-    args = parser.parse_args(argv)
-
-    exr_path = args.exr
-    out_path = args.out
-    layer = args.layer
-
-    import OpenImageIO as oiio
-    from OpenImageIO import ImageBufAlgo as IBA
-
-    def clamp01(x):
-      if x < 0.0:
-        return 0.0
-      if x > 1.0:
-        return 1.0
-      return x
-
-    # Simple ACES fitted tone map (Narkowicz), good-looking highlight roll-off for previews.
-    def aces_fitted(x):
-      a = 2.51
-      b = 0.03
-      c = 2.43
-      d = 0.59
-      e = 0.14
-      return (x*(a*x + b)) / (x*(c*x + d) + e)
-
-    def linear_to_srgb(x):
-      x = clamp01(x)
-      if x <= 0.0031308:
-        return 12.92 * x
-      return 1.055 * (x ** (1.0/2.4)) - 0.055
-
-    # Find a subimage that contains the requested pass/layer name (Blender multipart EXR)
-    chosen = 0
-    inp = oiio.ImageInput.open(exr_path)
-    if not inp:
-      raise RuntimeError('OpenImageIO failed to open EXR')
-
-    for subimage in range(0, 512):
-      if not inp.seek_subimage(subimage, 0):
-        break
-      spec = inp.spec()
-      channel_names = list(spec.channelnames)
-      if any(('.' + layer + '.') in n for n in channel_names):
-        chosen = subimage
-        break
-    inp.close()
-
-    buf = oiio.ImageBuf(exr_path, chosen, 0, oiio.ImageSpec())
-    spec = buf.spec()
-    cn = list(spec.channelnames)
-
-    def find_channel(suffix):
-      # Prefer channels with the selected layer in the middle: ViewLayer.<Layer>.<Suffix>
-      suf = '.' + layer + '.' + suffix
-      for n in cn:
-        if n.endswith(suf):
-          return n
-      return None
-
-    r = find_channel('R')
-    g = find_channel('G')
-    b = find_channel('B')
-    a = find_channel('A')
-    x = find_channel('X')
-    y = find_channel('Y')
-    z = find_channel('Z')
-    w = find_channel('W')
-
-    # Fallback to unprefixed channel names if present
-    if r is None and 'R' in cn: r = 'R'
-    if g is None and 'G' in cn: g = 'G'
-    if b is None and 'B' in cn: b = 'B'
-    if a is None and 'A' in cn: a = 'A'
-    if x is None and 'X' in cn: x = 'X'
-    if y is None and 'Y' in cn: y = 'Y'
-    if z is None and 'Z' in cn: z = 'Z'
-    if w is None and 'W' in cn: w = 'W'
-
-    indices = []
-    names = []
-
-    if r and g and b:
-      indices = [cn.index(r), cn.index(g), cn.index(b)]
-      names = ['R', 'G', 'B']
-      if a:
-        indices.append(cn.index(a))
-        names.append('A')
-    elif x and y and z:
-      indices = [cn.index(x), cn.index(y), cn.index(z)]
-      names = ['R', 'G', 'B']
-    elif z:
-      # Depth/ID style single-channel output: replicate into RGB
-      zi = cn.index(z)
-      indices = [zi, zi, zi]
-      names = ['R', 'G', 'B']
-    elif len(cn) >= 3:
-      indices = [0, 1, 2]
-      names = ['R', 'G', 'B']
-    elif len(cn) == 2:
-      indices = [0, 1, 1]
-      names = ['R', 'G', 'B']
-    elif len(cn) == 1:
-      indices = [0, 0, 0]
-      names = ['R', 'G', 'B']
-    else:
-      raise RuntimeError('No channels found in EXR subimage')
-
-    # IMPORTANT: OIIO expects tuples here, not lists.
-    out = IBA.channels(buf, tuple(indices), tuple(names))
-
-    # Downscale for preview speed (keep aspect, max dimension ~ 1024)
-    try:
-      spec0 = out.spec()
-      w0 = int(spec0.width)
-      h0 = int(spec0.height)
-      max_dim = max(w0, h0)
-      if max_dim > 1024:
-        scale = 1024.0 / float(max_dim)
-        w1 = max(1, int(round(w0 * scale)))
-        h1 = max(1, int(round(h0 * scale)))
-        out = IBA.resize(out, w1, h1)
-    except Exception:
-      pass
-
-    # Apply tone mapping for display: scene-linear -> ACES-like -> sRGB
-    # Best-effort: some Blender/OIIO builds may not expose get_pixels/set_pixels.
-    try:
-      spec = out.spec()
-      nch = int(spec.nchannels)
-      pix = out.get_pixels(oiio.FLOAT)
-      for i in range(0, len(pix), nch):
-        r = pix[i + 0] if nch > 0 else 0.0
-        g = pix[i + 1] if nch > 1 else r
-        b = pix[i + 2] if nch > 2 else r
-        r = linear_to_srgb(aces_fitted(r))
-        g = linear_to_srgb(aces_fitted(g))
-        b = linear_to_srgb(aces_fitted(b))
-        pix[i + 0] = r
-        if nch > 1: pix[i + 1] = g
-        if nch > 2: pix[i + 2] = b
-      out.set_pixels(oiio.FLOAT, pix)
-    except Exception:
-      pass
-    if not out.write(out_path):
-      raise RuntimeError('Failed to write PNG via OpenImageIO')
-
-    print('EXR_CONVERT_JSON:' + json.dumps({'out': out_path}))
-    sys.stdout.flush()
-    return 0
-
-if __name__ == '__main__':
-    sys.exit(main())
-`;
-
-  fs.writeFileSync(tempPyPath, pythonScript);
-
-  const args = ['-b', '--factory-startup', '--disable-autoexec', '--python-exit-code', '1', '--python', tempPyPath, '--', '--exr', exrPath, '--out', tempPngPath, '--layer', layer || 'Combined'];
-
-  const base64Data = await new Promise((resolve, reject) => {
-    const proc = spawnTracked(blenderPath, args, {
-      windowsHide: true,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-        TEMP: tempWorkDir,
-        TMP: tempWorkDir,
-      },
-    }, { name: 'blender-exr-preview' });
-
-    let stdout = '';
-    let stderr = '';
-
-    proc.stdout.on('data', (data) => { stdout += data.toString(); });
-    proc.stderr.on('data', (data) => { stderr += data.toString(); });
-
-    proc.on('close', (code) => {
-      try { fs.unlinkSync(tempPyPath); } catch (e) {}
-
-      const match = stdout.match(/EXR_CONVERT_JSON:(.+)/);
-      if (!match) {
-        safeRmSync(tempWorkDir);
-        return reject(new Error(`Blender EXR conversion failed (exit ${code}). ${stderr.split('\n').slice(-8).join('\n')}`));
-      }
-
-      let outPath;
-      try {
-        outPath = JSON.parse(match[1]).out;
-      } catch (e) {
-        return reject(new Error('Failed to parse Blender EXR conversion output'));
-      }
-
-      try {
-        const pngBuffer = fs.readFileSync(outPath);
-        // Re-encode via sharp just to ensure consistent PNG + sRGB.
-        sharp(pngBuffer)
-          .toColorspace('srgb')
-          .png()
-          .toBuffer()
-          .then((finalPng) => {
-            try { fs.unlinkSync(outPath); } catch (e) {}
-            safeRmSync(tempWorkDir);
-            resolve(`data:image/png;base64,${finalPng.toString('base64')}`);
-          })
-          .catch(() => {
-            try { fs.unlinkSync(outPath); } catch (e) {}
-            safeRmSync(tempWorkDir);
-            resolve(`data:image/png;base64,${pngBuffer.toString('base64')}`);
-          });
-      } catch (e) {
-        try { fs.unlinkSync(outPath); } catch (err) {}
-        safeRmSync(tempWorkDir);
-        reject(new Error('Blender EXR conversion produced no readable PNG'));
-      }
-    });
-
-    proc.on('error', (error) => {
-      try { fs.unlinkSync(tempPyPath); } catch (e) {}
-      safeRmSync(tempWorkDir);
-      reject(error);
-    });
-  });
-
-  return base64Data;
-}
-
 // Read image file as base64
-ipcMain.handle('read-image', async (event, imagePath) => {
+// maxSize: for playback, where full-size frames would only slow it down
+ipcMain.handle('read-image', async (event, imagePath, { maxSize = 0 } = {}) => {
   try {
     if (fs.existsSync(imagePath)) {
       const ext = path.extname(imagePath).toLowerCase();
 
-      // EXR cannot be displayed by Chromium <img> tags, and sharp EXR decode is not available
-      // in this Windows build. Use read-exr-layer (which returns PNG) or open in system viewer.
-      if (ext === '.exr') {
-        return { success: false, error: 'Unsupported preview format (EXR). Use EXR preview or open in system viewer.' };
+      if (ext === '.exr') return { success: false, error: 'EXR files are read with read-exr-layer' };
+      const tiff = ext === '.tif' || ext === '.tiff';   // Chromium doesn't show TIFF
+      if (tiff || (maxSize && ext !== '.bmp' && ext !== '.gif')) {
+        let picture = sharp(imagePath);
+        const { width, height } = await picture.metadata();
+        if (maxSize) picture = picture.resize({ width: maxSize, height: maxSize, fit: 'inside', withoutEnlargement: true });
+        const jpeg = await picture.toColorspace('srgb').flatten({ background: '#000' })
+          .jpeg({ quality: maxSize ? 88 : 93, chromaSubsampling: '4:4:4' }).toBuffer();
+        return { success: true, data: `data:image/jpeg;base64,${jpeg.toString('base64')}`, path: imagePath, width, height };
       }
       
       // Standard image formats
@@ -3407,8 +2887,8 @@ ipcMain.handle('read-image', async (event, imagePath) => {
       let mimeType = 'image/png';
       
       if (ext === '.jpg' || ext === '.jpeg') mimeType = 'image/jpeg';
-      // NOTE: EXR is handled above.
-      else if (ext === '.tiff' || ext === '.tif') mimeType = 'image/tiff';
+      else if (ext === '.webp') mimeType = 'image/webp';
+      else if (ext === '.bmp') mimeType = 'image/bmp';
       
       return {
         success: true,
@@ -3422,36 +2902,24 @@ ipcMain.handle('read-image', async (event, imagePath) => {
   }
 });
 
-// Get EXR layer names by parsing the EXR header channel list.
-ipcMain.handle('get-exr-layers', async (event, { blenderPath, exrPath }) => {
+// The layers of an EXR: [{ id, label, kind }], main image first
+ipcMain.handle('get-exr-layers', async (event, { exrPath }) => {
   try {
-    if (!exrPath || !fs.existsSync(exrPath)) {
-      return { success: false, error: 'File not found' };
-    }
-
-    const layers = await getExrLayersFromFile(exrPath);
-    return { success: true, layers };
+    return { success: true, layers: await exrPreview.layers(exrPath) };
   } catch (error) {
     return { success: false, error: error.message };
   }
 });
 
-// Read EXR with a selected pass/layer; uses Blender fallback for multipart EXR.
-ipcMain.handle('read-exr-layer', async (event, { blenderPath, exrPath, layer }) => {
+// One layer of an EXR as a picture (see ExrPreview.image for the options)
+ipcMain.handle('read-exr-layer', async (event, { exrPath, layer, aces, maxSize, hint, untagged, group }) => {
   try {
-    // Safety: avoid starting a second Blender process while a render is running.
-    // This prevents Blender crashes on Windows (observed as exit code 11 in the main render process).
-    if (currentRenderProcess) {
-      return { success: false, error: 'EXR preview is temporarily disabled while rendering is in progress.' };
-    }
-    const base64Data = await convertExrToPngBase64(exrPath, blenderPath, layer || 'Combined');
-    return {
-      success: true,
-      data: base64Data,
-      path: exrPath
-    };
+    const image = await exrPreview.image(exrPath, {
+      layer: layer || '', aces: !!aces, maxSize: maxSize || 0, hint: hint || '', untagged: untagged || 'auto', group,
+    });
+    return { success: true, path: exrPath, ...image };
   } catch (error) {
-    return { success: false, error: error.message };
+    return { success: false, superseded: !!error.superseded, error: error.code === 'ENOENT' ? 'File not found' : error.message };
   }
 });
 

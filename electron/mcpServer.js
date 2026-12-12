@@ -507,7 +507,7 @@ require(bridge);
       if (args.appSettings && args.appSettings[key]) blocked.push(`appSettings.${key}`);
     }
     if (blocked.length) {
-      throw new ToolError(`${blocked.join(', ')} can only be set by agents when the user turns on "Allow agents to set pre-render scripts and executable paths" in RenderQ Settings > MCP Server.`);
+      throw new ToolError(`${blocked.join(', ')} can only be set by agents when the user turns on "Let agents set scripts and executables" in RenderQ Settings > MCP Server.`);
     }
   }
 

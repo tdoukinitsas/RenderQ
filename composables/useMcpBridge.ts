@@ -12,6 +12,7 @@ import { useRenderQueueStore, type RenderJob } from '~/stores/renderQueue';
 import { useSettingsStore } from '~/stores/settings';
 import { ApplicationType, APPLICATION_INFO } from '~/types/applications';
 import { parseFrameRanges, validateFrameRange, formatTime } from '~/utils/helpers';
+import { defaultOutput, labelOutputs, outputFile } from '~/utils/renderOutputs';
 
 export type ExistingFramesPolicy = 'default' | 'skip' | 'overwrite';
 
@@ -109,6 +110,7 @@ function serializeJob(job: RenderJob, index: number, detailed = false) {
   if (Object.keys(settings).length) base.appSettings = settings;
   if (!detailed) return base;
 
+  const main = defaultOutput(job.outputs ?? []);
   return {
     ...base,
     sceneFrameRange: `${job.originalFrameStart}-${job.originalFrameEnd}`,
@@ -131,10 +133,13 @@ function serializeJob(job: RenderJob, index: number, detailed = false) {
     nukeVersion: job.nukeVersion,
     nukeLicense: job.nukeLicense,
     nukeGuiMode: job.nukeGuiMode,
-    renderedFrameCount: job.renderedFramePaths?.length ?? 0,
-    recentRenderedFrames: (job.renderedFramePaths || []).slice(-20),
+    renderedFrameCount: main?.frames.length ?? 0,
+    recentRenderedFrames: main ? main.frames.slice(-20).map(f => outputFile(main, f)) : [],
     lastRenderedFrame: job.lastRenderedFrame,
-    exrLayers: job.exrLayers?.length ? job.exrLayers : undefined,
+    // every image sequence the job has written (Blender File Output nodes, Nuke Write nodes)
+    outputs: labelOutputs(job.outputs ?? []).map(o => ({
+      name: o.label, file: o.prefix + '#'.repeat(o.pad) + o.suffix, frameCount: o.frames.length,
+    })),
   };
 }
 
@@ -200,17 +205,7 @@ export function useMcpBridge(ops: McpBridgeOps) {
 
   /** Estimated time left for the jobs this run will still render */
   function estimateRemainingMs(): number | null {
-    if (!renderQueue.isRendering) return null;
-    if (!renderQueue.runJobIds) return renderQueue.totalEstimatedTime > 0 ? renderQueue.totalEstimatedTime : null;
-    // Rendering selected jobs only: the current job's own estimate + the other run jobs at the average frame time
-    const timed = renderQueue.jobs.filter(j => j.frameTimes.length > 0);
-    const avg = timed.length
-      ? timed.reduce((sum, j) => sum + j.frameTimes.reduce((a, b) => a + b, 0) / j.frameTimes.length, 0) / timed.length
-      : 0;
-    const current = renderQueue.currentJob;
-    let ms = current?.estimatedTimeRemaining || 0;
-    for (const j of renderQueue.runnablePendingJobs) ms += frameCount(j) * avg;
-    return ms > 0 ? ms : null;
+    return renderQueue.isRendering && renderQueue.totalEstimatedTime > 0 ? renderQueue.totalEstimatedTime : null;
   }
 
   function queueStatus() {

@@ -21,6 +21,10 @@ export interface AppSpecificSettings {
   nuke: NukeRenderSettings;
 }
 
+export type ThemeSetting = 'dark' | 'light' | 'system';
+/** Colour space of EXR files that don't say what they are ('auto' works it out from the file and the application) */
+export type UntaggedSpace = 'auto' | 'lin_rec709' | 'acescg' | 'acescct';
+
 export interface SettingsState {
   // Legacy - kept for backwards compatibility
   blenderPath: string;
@@ -35,6 +39,10 @@ export interface SettingsState {
   continueOnRenderErrors: boolean;
   showPreview: boolean;
   previewScale: number;
+  /** Show EXR frames through the ACES 2.0 SDR display transform instead of plain sRGB */
+  previewAces: boolean;
+  previewUntagged: UntaggedSpace;
+  theme: ThemeSetting;
 
   // MCP server (lets agents drive the queue; see electron/mcpServer.js)
   mcpEnabled: boolean;
@@ -93,6 +101,9 @@ export const useSettingsStore = defineStore('settings', {
     continueOnRenderErrors: true,
     showPreview: true,
     previewScale: 100,
+    previewAces: false,
+    previewUntagged: 'auto',
+    theme: 'dark',
 
     // MCP server
     mcpEnabled: false,
@@ -167,6 +178,9 @@ export const useSettingsStore = defineStore('settings', {
           this.continueOnRenderErrors = settings.continueOnRenderErrors !== false;
           this.showPreview = settings.showPreview !== false;
           this.previewScale = settings.previewScale || 100;
+          this.previewAces = settings.previewAces === true;
+          this.previewUntagged = ['lin_rec709', 'acescg', 'acescct'].includes(settings.previewUntagged) ? settings.previewUntagged : 'auto';
+          this.theme = ['light', 'system'].includes(settings.theme) ? settings.theme : 'dark';
 
           // MCP server
           this.mcpEnabled = settings.mcpEnabled === true;
@@ -200,6 +214,9 @@ export const useSettingsStore = defineStore('settings', {
           continueOnRenderErrors: this.continueOnRenderErrors,
           showPreview: this.showPreview,
           previewScale: this.previewScale,
+          previewAces: this.previewAces,
+          previewUntagged: this.previewUntagged,
+          theme: this.theme,
 
           // MCP server
           mcpEnabled: this.mcpEnabled,
@@ -307,6 +324,21 @@ export const useSettingsStore = defineStore('settings', {
 
     togglePreview() {
       this.showPreview = !this.showPreview;
+      this.saveSettings();
+    },
+
+    togglePreviewAces() {
+      this.previewAces = !this.previewAces;
+      this.saveSettings();
+    },
+
+    setPreviewUntagged(space: UntaggedSpace) {
+      this.previewUntagged = space;
+      this.saveSettings();
+    },
+
+    setTheme(theme: ThemeSetting) {
+      this.theme = theme;
       this.saveSettings();
     },
 

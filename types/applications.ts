@@ -26,7 +26,7 @@ export interface ApplicationInfo {
 }
 
 /**
- * Map of application types to their display info
+ * Map of application types to their display info (colours: Chassis swatches, the same as --app-* in _tokens.scss)
  */
 export const APPLICATION_INFO: Record<ApplicationType, ApplicationInfo> = {
   [ApplicationType.BLENDER]: {
@@ -35,8 +35,8 @@ export const APPLICATION_INFO: Record<ApplicationType, ApplicationInfo> = {
     label: 'Blender',
     shortName: 'Blender',
     fileExtensions: ['.blend'],
-    color: '#ff9966', // Baby orange
-    colorName: 'baby-orange',
+    color: '#ff7a12',
+    colorName: 'orange',
   },
   [ApplicationType.CINEMA4D]: {
     type: ApplicationType.CINEMA4D,
@@ -44,8 +44,8 @@ export const APPLICATION_INFO: Record<ApplicationType, ApplicationInfo> = {
     label: 'Cinema 4D',
     shortName: 'C4D',
     fileExtensions: ['.c4d'],
-    color: '#3b82f6', // Bright blue
-    colorName: 'bright-blue',
+    color: '#4aa8ff',
+    colorName: 'sky',
   },
   [ApplicationType.HOUDINI]: {
     type: ApplicationType.HOUDINI,
@@ -53,8 +53,8 @@ export const APPLICATION_INFO: Record<ApplicationType, ApplicationInfo> = {
     label: 'Houdini',
     shortName: 'Houdini',
     fileExtensions: ['.hip', '.hiplc', '.hipnc'],
-    color: '#ff6b35', // Orange
-    colorName: 'orange',
+    color: '#ff5022',
+    colorName: 'vermilion',
   },
   [ApplicationType.AFTER_EFFECTS]: {
     type: ApplicationType.AFTER_EFFECTS,
@@ -62,7 +62,7 @@ export const APPLICATION_INFO: Record<ApplicationType, ApplicationInfo> = {
     label: 'After Effects',
     shortName: 'AE',
     fileExtensions: ['.aep', '.aepx'],
-    color: '#9d4edd', // Purple
+    color: '#8a3ffc',
     colorName: 'purple',
   },
   [ApplicationType.NUKE]: {
@@ -71,7 +71,7 @@ export const APPLICATION_INFO: Record<ApplicationType, ApplicationInfo> = {
     label: 'Nuke',
     shortName: 'Nuke',
     fileExtensions: ['.nk', '.nknc', '.nkind'],
-    color: '#fbbf24', // Yellow
+    color: '#f1c21b',
     colorName: 'yellow',
   },
   [ApplicationType.MAYA]: {
@@ -80,7 +80,7 @@ export const APPLICATION_INFO: Record<ApplicationType, ApplicationInfo> = {
     label: 'Maya',
     shortName: 'Maya',
     fileExtensions: ['.ma', '.mb'],
-    color: '#00B4B4', // Teal
+    color: '#00d2c0',
     colorName: 'teal',
   },
 };

@@ -14,7 +14,10 @@
  * the queue may depend on them); those that fail again are reported as failed. A movie can't continue part
  * way: the job fails.
  *
- * Nothing in here depends on Electron; main.js injects process spawning, IPC sending and previews.
+ * Every finished frame is reported with the file of the scene's output and the files of its File Output nodes, and
+ * frames that were on disk already are reported too ('job-files'), so the preview can show all of them.
+ *
+ * Nothing in here depends on Electron; main.js injects process spawning and IPC sending.
  */
 const fs = require('fs');
 const path = require('path');
@@ -75,7 +78,28 @@ function planTasks({ frames, layers, done, chunkSize }) {
   return tasks;
 }
 
-const normPath = (p) => String(p || '').replace(/\//g, '\\').toLowerCase();
+/** A path as Blender reports it -> a plain one ("a/b/../c" -> "a\c"). */
+const cleanPath = (p) => path.normalize(String(p || ''));
+const normPath = (p) => cleanPath(p).replace(/\\/g, '/').toLowerCase();
+
+/** Recognizes the frames of an output path as it is set in Blender, e.g. "//out/shot_####" or "//out/shot_". */
+function outputMatcher(output) {
+  const base = normPath(output);
+  if (!output || base === '.') return null;
+  const parts = base.split(/#+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`^${parts.join('\\d+')}`);
+}
+
+/** How a file of a sequence is named around its frame number, or null when the number isn't in the name. */
+function sequenceOf(file, frame) {
+  const name = path.basename(file);
+  const hit = [...name.matchAll(/\d+/g)].filter((m) => parseInt(m[0], 10) === frame).pop();
+  if (!hit) return null;
+  return {
+    prefix: path.join(path.dirname(file), name.slice(0, hit.index)), pad: hit[0].length, suffix: name.slice(hit.index + hit[0].length),
+  };
+}
+const sequenceFile = (s, frame) => `${s.prefix}${String(frame).padStart(s.pad, '0')}${s.suffix}`;
 
 class BlenderRenderJob {
   /**
@@ -88,8 +112,8 @@ class BlenderRenderJob {
    * @param {boolean} o.resume       continue a paused job (keeps this session's finished frames)
    * @param {boolean} o.skipFailedFrames  skip a frame that keeps failing instead of failing the job
    * @param {object} o.deps          { spawn(cmd,args,opts,meta), send(channel,data), kill(proc),
-   *                                  makeTempDir(prefix), removeDir(dir), previewExr?(path,{allowBlender}),
-   *                                  setCurrentProcess?(proc|null), log?(...args) }
+   *                                  makeTempDir(prefix), removeDir(dir), setCurrentProcess?(proc|null),
+   *                                  log?(...args) }
    */
   constructor(o) {
     this.appPath = o.appPath;
@@ -102,6 +126,7 @@ class BlenderRenderJob {
     this.state = 'idle';   // running | paused | stopped | done | error
     this.proc = null;
     this.failed = [];      // { frame, layer } skipped after failing FRAME_ATTEMPTS times
+    this.sequences = new Set();   // outputs of File Output nodes seen so far
     if (!o.resume) sessionDone.delete(this.jobId);
     if (!sessionDone.has(this.jobId)) sessionDone.set(this.jobId, new Map());
     this.finished = sessionDone.get(this.jobId);   // layer key -> Set(frame)
@@ -232,9 +257,14 @@ class BlenderRenderJob {
       for (const layer of layers) {
         const key = layer || '';
         const set = new Set(movie ? [] : [...(this.finished.get(key) || [])]);
-        if (skip && !movie) for (const f of probe.layers[key]?.done || []) set.add(f);
+        const onDisk = (!movie && probe.layers[key]?.done) || [];
+        if (skip) for (const f of onDisk) set.add(f);
         done.set(key, set);
+        const files = onDisk.map((frame, i) => ({ frame, path: cleanPath(probe.layers[key].files?.[i]), main: true }))
+          .filter((file) => set.has(file.frame) && file.path !== '.');
+        if (files.length) this._send('job-files', { layer, files });
       }
+      this.earlier = done;
       const removed = Object.values(probe.layers).reduce((n, l) => n + (l.removedPlaceholders || 0), 0);
       if (removed) this._log(`removed ${removed} empty placeholder file(s) left by an interrupted render`);
 
@@ -383,56 +413,95 @@ class BlenderRenderJob {
     return report;
   }
 
+  /**
+   * File Output nodes: the files of frames that were finished before this run. Blender doesn't list those, but once a
+   * frame shows how an output names its files they can be looked up.
+   */
+  _findEarlierFiles(layer, frame, extraPaths) {
+    const files = [];
+    for (const file of extraPaths) {
+      const sequence = sequenceOf(file, frame);
+      const key = sequence && `${layer || ''}|${sequence.prefix}#${sequence.suffix}`;
+      if (!sequence || this.sequences.has(key)) continue;
+      this.sequences.add(key);
+      for (const f of this.earlier.get(layer || '') || []) {
+        const earlier = sequenceFile(sequence, f);
+        if (f !== frame && fs.existsSync(earlier)) files.push({ frame: f, path: earlier, main: false });
+      }
+    }
+    if (files.length) this._send('job-files', { layer, files });
+  }
+
   async _renderTask(task, total, getDone, setDone) {
     const cfgPath = this._writeConfig(`render_${task.layer || 'all'}.json`, this._config({ mode: 'render', layer: task.layer }));
     const args = [...this._baseArgs(), '-s', String(task.start), '-e', String(task.end), '-a', '--', cfgPath];
     this._log(`rendering ${task.layer ? `${task.layer} ` : ''}frames ${task.start}-${task.end}`);
 
-    let outputBase = '';
+    let matcher = null;
     let current = task.start;
     const pending = [];
     for (let f = task.start; f <= task.end; f++) pending.push(f);
     let saved = [];
-    let lastExr = null;
+    let written = null;    // the frame Blender just saved, until the helper says which file is its main output
     let sample = null;
 
     const progress = (extra = {}) => this._send('render-progress', {
       phase: 'render', frame: current, layer: task.layer, currentFrameIndex: getDone(), totalFrames: total,
       doneCount: getDone(), renderedCount: this.rendered, elapsedMs: Date.now() - this.startedAt, ...extra,
     });
-    const complete = (frame, outputPath, wasSkipped) => {
+    const complete = (frame, outputPath, extraPaths, wasSkipped) => {
       const i = pending.indexOf(frame);
       if (i !== -1) pending.splice(i, 1);
       this._markFinished(task.layer, frame);
       setDone(getDone() + 1);
       if (!wasSkipped) this.rendered += 1;
       progress({ frameDone: true });
-      if (wasSkipped || !outputPath) return;
-      if (outputPath.toLowerCase().endsWith('.exr')) lastExr = outputPath;
+      if (wasSkipped) {
+        this._send('job-files', { layer: task.layer, files: [{ frame, path: outputPath, main: true }] });
+        return;
+      }
+      this._findEarlierFiles(task.layer, frame, extraPaths);
+      if (!outputPath && !extraPaths.length) return;
       this._send('frame-rendered', {
-        frame, layer: task.layer, outputPath, currentFrameIndex: getDone() - 1, totalFrames: total,
+        frame, layer: task.layer, outputPath,
+        files: [...(outputPath ? [{ frame, path: outputPath, main: true }] : []), ...extraPaths.map((p) => ({ frame, path: p, main: false }))],
+        currentFrameIndex: getDone() - 1, totalFrames: total,
         doneCount: getDone(), renderedCount: this.rendered, elapsedMs: Date.now() - this.startedAt,
       });
-      if (lastExr && this.deps.previewExr) {
-        this.deps.previewExr(lastExr, { allowBlender: false })
-          .then((data) => { lastExr = null; this._send('frame-preview', { outputPath, data }); })
-          .catch(() => { /* retried with Blender between processes */ });
-      }
+    };
+    // `main`: this frame's output according to the helper - null: none (a movie), undefined: not known
+    const finishWritten = (main) => {
+      if (!written) return;
+      const { frame, files } = written;
+      written = null;
+      const wanted = main ? normPath(main) : null;
+      let index = files.findIndex((p) => normPath(p) === wanted);
+      if (index === -1 && main !== null && matcher) index = files.findIndex((p) => matcher.test(normPath(p)));
+      if (index === -1 && main === undefined && !matcher) index = files.length - 1;
+      // still none: a movie, or a scene that only saves through File Output nodes
+      complete(frame, files[index] || null, files.filter((_, i) => i !== index), false);
     };
 
     const onLine = (line) => {
       let m;
       if (line.startsWith('RENDERQ: ready')) {
-        try { outputBase = normPath(JSON.parse(line.slice('RENDERQ: ready'.length)).output); } catch (e) { /* ignore */ }
+        try { matcher = outputMatcher(JSON.parse(line.slice('RENDERQ: ready'.length)).output); } catch (e) { /* ignore */ }
+        return;
+      }
+      if (line.startsWith('RENDERQ_FRAME:')) {            // from the helper, once the frame is written
+        let main;
+        try { main = JSON.parse(line.slice('RENDERQ_FRAME:'.length)).output; } catch (e) { /* use the matcher */ }
+        finishWritten(main);
         return;
       }
       if ((m = line.match(/Skipping existing frame "(.+)"/i))) {
-        complete(pending[0] ?? current, null, true);
+        finishWritten();
+        complete(pending[0] ?? current, cleanPath(m[1]), [], true);
         return;
       }
       if ((m = line.match(/\bFra:\s*(\d+)/))) {
         const f = parseInt(m[1], 10);
-        if (f !== current) { current = f; sample = null; }
+        if (f !== current) { finishWritten(); current = f; sample = null; }
       }
       if ((m = line.match(/Sample (\d+)\/(\d+)/) || line.match(/Rendering (\d+) \/ (\d+) samples/))) {
         const s = { currentSample: parseInt(m[1], 10), totalSamples: parseInt(m[2], 10) };
@@ -440,29 +509,20 @@ class BlenderRenderJob {
         return;
       }
       if ((m = line.match(/Saved: '(.+)'/))) {
-        saved.push(m[1]);   // File Output nodes print "Saved:" too; the main output is picked below
+        saved.push(cleanPath(m[1]));   // the scene's output and every File Output node; finishWritten tells them apart
         return;
       }
       if (/\(Saving: [\d:.]+\)/.test(line)) {   // printed once per finished frame (images and movies)
-        // movies print no "Saved:" for the main output - then there is no per-frame image to preview
-        const main = outputBase
-          ? saved.find((p) => normPath(p).startsWith(outputBase)) || null
-          : saved[saved.length - 1] || null;
+        finishWritten();
+        written = { frame: current, files: saved };
         saved = [];
-        complete(current, main, false);
       }
     };
 
     const result = await this._runProcess(args, 'blender-render', onLine);
-    // EXR previews that sharp could not decode: convert with Blender now that no render process is running
-    if (lastExr && this.deps.previewExr && this.state === 'running') {
-      try {
-        const data = await this.deps.previewExr(lastExr, { allowBlender: true });
-        this._send('frame-preview', { outputPath: lastExr, data });
-      } catch (e) { this._log('EXR preview failed:', e?.message || e); }
-    }
+    finishWritten();
     return result;
   }
 }
 
-module.exports = { BlenderRenderJob, parseFrameRanges, contiguousRuns, planTasks };
+module.exports = { BlenderRenderJob, parseFrameRanges, contiguousRuns, planTasks, outputMatcher, sequenceOf };

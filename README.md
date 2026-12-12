@@ -24,23 +24,27 @@ Built with AI assistance using Claude Opus 5.5, Claude Opus 4.5, Claude Sonnet 4
 - **Custom Frame Ranges**: Set optional frame ranges for each file (supports multiple ranges like "1-10, 50-60, 100")
 - **Overwrite Protection**: Warns when rendering would overwrite existing frames with options to skip or adjust
 - **Progress Tracking**: 
-  - Per-file progress bars with percentage
-  - Estimated time remaining for current file and entire queue
-  - Color-coded status (blue=pending, yellow=rendering, green=complete, red=error)
-  - Application-type badges with color coding
+  - Each job is a row in its application's color that fills up as it renders
+  - Estimated time remaining and the time of day the queue finishes, always in the header
+  - Color-coded status (outlined=pending, yellow=rendering, green=complete, red=error)
 - **Live Preview**: Shows the latest rendered frame as soon as it's available
+  - Shows the selected job, or with nothing selected the one rendering, or the last one that rendered
+  - Multilayer EXR: pick the layer to see (beauty, depth, normals, mattes...), and the output when a scene writes several files per frame
+  - ACES view: see EXR frames through the ACES 2.0 SDR display transform instead of plain sRGB
   - Zoom (scroll, Fit, 1:1) and pan to check detail; full view with `F`
   - Step through rendered frames with ←/→ or the scrubber, or play the sequence back
 - **Queue Management**: Multi-select jobs (Ctrl/Shift-click, Ctrl+A) to move, reset or remove them together; right-click to duplicate, move to top/bottom or open folders
 - **System Monitoring**: Real-time CPU, RAM, GPU, and VRAM usage as bars (with sparklines), a history graph, spawned processes with their output, and the app log
-- **Flexible Layout**: Panels keep their proportions when the window is resized, can be collapsed, and the layout is remembered between sessions (double-click a divider to reset it)
+- **Flexible Layout**: Panels keep their proportions when the window is resized, can be hidden from the header, and the layout is remembered between sessions (double-click a divider to reset it)
+- **Dark and Light Themes**: Or follow the system (Settings > Appearance)
 - **Keyboard & Accessibility**: Shortcuts for everything (press `?` for the list), keyboard-resizable dividers, screen-reader labels and announcements, visible focus rings, reduced-motion support
 - **Pause/Resume**: Stop rendering mid-queue and resume later
-- **Unattended Renders**: An error doesn't end an overnight session. A failed job doesn't stop the queue, and Blender and Nuke skip a frame that keeps failing instead of giving up on the job (Settings > General > Continue past render errors)
+- **Unattended Renders**: An error doesn't end an overnight session. A failed job doesn't stop the queue, and Blender and Nuke skip a frame that keeps failing instead of giving up on the job (Settings > General > Continue after render errors)
 - **Queue Persistence**: 
   - Auto-saves queue to recover from crashes
   - Save/load queue to JSON files
 - **Desktop Notifications**: Alerts when renders complete or encounter errors
+- **Updates**: RenderQ tells you about a new version, downloads it and installs it when you say so (see [Updating](#updating))
 - **Application Auto-Detection**: Finds installed applications automatically
 - **AI Agents (MCP Server)**: Let Claude, Codex, Cursor and other agents build the queue, start renders and follow them to the end, with one-click setup in Settings > MCP Server (see [AI Agents](#ai-agents-mcp-server))
 
@@ -79,8 +83,10 @@ npm run electron:dev
 npm run electron:build
 ```
 
-### Updating on Windows
-The installer closes RenderQ before installing, including the background copies of RenderQ that connected AI agents run for the MCP server, and starts RenderQ again afterwards if it was open. Agents reconnect on their next request.
+### Updating
+RenderQ looks for a new version on GitHub when it starts and every few hours (also: Settings > General > **Check for Updates**). It asks before it downloads one, and again before it restarts to install it; **When I Quit** leaves the installation until you close RenderQ. It never asks during a render, and can't restart during one. On macOS, which only lets signed apps update themselves, it opens the download page instead.
+
+**On Windows**, RenderQ's files can't be replaced while it runs, and connected AI agents keep the MCP server running in the background even when RenderQ's window is closed. **Restart and Install** closes both, installs the update without further questions and opens RenderQ again; if RenderQ is installed for all users, Windows asks for administrator permission. An installer that you start yourself tells you what is running and closes it when you click **Install**; **Cancel** leaves everything running. If RenderQ is rendering, stop the render first. Afterwards, start a new agent session, or reconnect RenderQ in the agent, to use the MCP server again.
 
 ## Usage
 
@@ -109,10 +115,10 @@ Each application has its own settings tab:
 2. Use "Pause" to temporarily stop rendering
 3. Use "Stop" to cancel the current render
 4. Jobs with missing applications are automatically skipped with an error
-5. A job that fails is marked with its error and the queue carries on with the next one (turn off **Continue past render errors** in Settings to stop the queue instead)
+5. A job that fails is marked with its error and the queue carries on with the next one (turn off **Continue after render errors** in Settings to stop the queue instead)
 
 ### When a Frame Fails (Blender and Nuke)
-With **Continue past render errors** on (the default):
+With **Continue after render errors** on (the default):
 - When Blender or Nuke exits or reports an error on a frame, the render continues from that frame.
 - A frame that fails twice is skipped and the render carries on with the next one.
 - Before the job ends, the skipped frames get one more try, so the next job in the queue (say, a Nuke comp reading this job's EXRs) starts with as many frames as possible.
@@ -143,11 +149,11 @@ When frames already exist in the output directory:
 RenderQ includes a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI agent can run the queue for you. Ask it to "render shots 010 to 040 at 1920x1080 and tell me when they're done": it can add the files, set them up, start the render and follow it until it finishes, dealing with errors along the way. Everything it does appears in the RenderQ window as it happens.
 
 **Setting up**
-1. Open **Settings > MCP Server** and turn on **Enable MCP server**.
+1. Open **Settings > MCP Server** and turn on **Enable the MCP server**.
 2. Click **Install** next to your agent: Claude Desktop, Claude Code, OpenAI Codex (CLI, IDE extension and app), Cursor, VS Code (Copilot agent mode), Windsurf or Gemini CLI. RenderQ adds itself to the agent's MCP settings, keeping the rest of the file and saving a backup next to it (`*.renderq-backup`).
 3. Restart the agent, or start a new session.
 
-The agent runs a small bridge inside RenderQ's own executable, so nothing else needs installing. If RenderQ is closed when the agent needs it, the bridge starts it. For other MCP clients, **Copy JSON config** gives the command to run, and **Copy URL and token** gives the Streamable HTTP endpoint (`http://127.0.0.1:47770/mcp`). The access token changes every time RenderQ starts.
+The agent runs a small bridge inside RenderQ's own executable, so nothing else needs installing. If RenderQ is closed when the agent needs it, the bridge starts it. For other MCP clients, **Copy as JSON** gives the command to run, and **Copy URL and token** gives the Streamable HTTP endpoint (`http://127.0.0.1:47770/mcp`). The access token changes every time RenderQ starts.
 
 ChatGPT's app can only reach MCP servers on the internet, not programs on your computer; use Codex instead.
 
@@ -167,7 +173,7 @@ Renders an agent starts never stop to ask about frames that already exist. By de
 
 **Security**
 - The server only listens on `127.0.0.1` and needs an access token. RenderQ keeps the token in a file only your user can read (`<user data>/mcp/server.json`), and it rejects requests from web pages.
-- Pre-render Python scripts and per-job executable paths run code on your computer, so agents can't set them unless you turn on **Allow agents to set pre-render scripts and executable paths**.
+- Pre-render Python scripts and per-job executable paths run code on your computer, so agents can't set them unless you turn on **Let agents set scripts and executables**.
 - Turning the server off stops it at once. Agents that try to use RenderQ are told it is turned off, and they don't start it.
 
 ### Keyboard Shortcuts
@@ -182,10 +188,21 @@ Press `?` (or F1) in the app for the full list. The main ones:
 | `Alt+↑` / `Alt+↓` | Move the selected jobs |
 | `Enter` / `Delete` / `Ctrl+D` | Show settings / remove / duplicate |
 | `←` / `→` | Previous / next rendered frame |
+| `P` | Play or stop the rendered frames |
+| `A` | ACES view on or off |
 | `F`, `0`, `1` | Full view, zoom to fit, actual size |
 
 ### Screenshots for the docs site
-`scripts/screenshots/mock-electron-api.js` stands in for the Electron API so the UI runs in a plain browser with a sample queue. Inject it before the page's scripts (see the comments in the file), call `window.__renderqMock.stage()` once the app has loaded, and capture.
+Every picture on the docs site, and the one at the top of this page, is taken by a script. It runs the built UI in headless Chrome with a sample project (`scripts/screenshots/mock-electron-api.js`), so it needs no render application and doesn't touch your own queue.
+
+```bash
+npm run generate:electron                   # build the UI first
+node scripts/screenshots/capture.mjs        # every screenshot, or name the ones you want
+node scripts/screenshots/cards.mjs          # the pictures shown when a page is shared
+node scripts/screenshots/capture.mjs --serve  # open the sample project in your own browser
+```
+
+It needs Node 22 or newer, and Chrome, Edge or Chromium. See `docs-site/README.md` for the site itself.
 
 ## Configuration
 
@@ -214,9 +231,10 @@ The application automatically detects installations in common locations:
 You can also specify custom paths in Settings.
 
 ### Settings
-- **Auto-save queue**: Continuously save queue state
-- **Desktop notifications**: Show alerts for render events
-- **Show preview**: Display latest rendered frame
+Settings open as a page over the queue; rendering carries on behind it.
+- **General**: Desktop notifications, whether the queue carries on after render errors, and checking for updates
+- **Appearance**: Dark, light or the system's theme
+- **Preview**: Turn the preview on or off, the ACES view, and the color space of EXR files that don't say what theirs is
 - **MCP Server**: Turn the agent server on or off, change its port (default 47770), allow agents to set pre-render scripts and executable paths, and install it in agent apps
 
 ## Development
@@ -228,7 +246,7 @@ blender-render-queue/
 │   └── scss/           # SCSS styles (IBM Carbon design)
 ├── components/         # Vue components
 ├── composables/        # Shared page logic (useMcpBridge: the page's side of the MCP server)
-├── electron/           # Electron main process (mcpServer.js, mcpBridge.js, mcpClients.js, mcpTools.js: MCP server)
+├── electron/           # Electron main process (mcpServer.js, mcpBridge.js, mcpClients.js, mcpTools.js: MCP server; exr/: EXR reader and ACES view for the preview)
 ├── pages/              # Nuxt pages
 ├── public/             # Static assets
 └── stores/             # Pinia stores
@@ -292,6 +310,7 @@ nuke -F 1-100 -X Write1 script.nk  # Specific write node
 
 ### Preview not showing
 - Ensure the output format is a supported image type (PNG, JPEG, EXR, TIFF)
+- Colors look wrong in an EXR: hover over **ACES** in the preview to see which color space was found, and set the one for files without that information in Settings > Preview
 - Check that the output directory is accessible
 
 ### "Missing App" status on jobs

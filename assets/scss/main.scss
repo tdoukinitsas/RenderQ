@@ -1,6 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+// RenderQ's base styles, in the Chassis design language (as in LivePlay): tokens, then the controls every
+// screen is built from. Component files only style what is their own.
+@use 'fonts';
+@use 'tokens';
 
-// Reset and base styles
 *,
 *::before,
 *::after {
@@ -10,24 +12,45 @@
 }
 
 html {
-  font-size: 16px;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 }
 
 body {
-  font-family: $font-family;
-  font-size: $font-size-sm;
-  font-weight: $font-weight-regular;
-  line-height: 1.5;
-  color: $text-primary;
-  background-color: $bg-primary;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--color-text-primary);
+  background-color: var(--color-background);
   overflow: hidden;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+a {
+  color: var(--color-accent-text);
+  text-decoration: none;
+
+  &:hover { text-decoration: underline; }
+}
+
+code {
+  @include mono(0.9em);
 }
 
 // Keyboard focus: a visible ring on whatever has focus (mouse clicks don't show it)
 :focus-visible {
-  outline: 2px solid $accent-primary;
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -36,12 +59,10 @@ body {
   position: absolute;
   width: 1px;
   height: 1px;
-  padding: 0;
   margin: -1px;
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
-  border: 0;
 }
 
 // Honour the OS "reduce motion" setting
@@ -56,406 +77,582 @@ body {
   }
 }
 
-// Scrollbar styling
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 
-::-webkit-scrollbar-track {
-  background: $bg-secondary;
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: $carbon-gray-60;
-  border-radius: $radius-md;
-  
-  &:hover {
-    background: $carbon-gray-50;
-  }
+  background: var(--color-border);
+  border: 2px solid transparent;
+  border-radius: 5px;
+  background-clip: content-box;
+
+  &:hover { background-color: var(--color-text-disabled); }
 }
 
-// Typography
-h1, h2, h3, h4, h5, h6 {
-  font-weight: $font-weight-semibold;
-  line-height: 1.3;
+.icon {
+  flex: 0 0 auto;
+  display: block;
 }
 
-h1 { font-size: $font-size-3xl; }
-h2 { font-size: $font-size-2xl; }
-h3 { font-size: $font-size-xl; }
-h4 { font-size: $font-size-lg; }
-h5 { font-size: $font-size-base; }
-h6 { font-size: $font-size-sm; }
-
-// Links
-a {
-  color: $accent-primary;
-  text-decoration: none;
-  
-  &:hover {
-    text-decoration: underline;
-  }
+.icon--spin {
+  animation: spin 1s linear infinite;
 }
 
-// Buttons
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+// ============================================================ Buttons
+// One look per job: .btn is a bordered button, --primary the one main action of a surface, --danger something that
+// can't be undone, --ghost a quiet one (Cancel, pane controls). --icon makes it square.
+
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: $spacing-03;
-  padding: $spacing-03 $spacing-05;
-  font-family: $font-family;
-  font-size: $font-size-sm;
-  font-weight: $font-weight-medium;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1;
-  border: none;
-  border-radius: $radius-md;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  background-color: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-sm);
   cursor: pointer;
-  transition: all $transition-fast ease;
-  
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+
+  &:hover:not(:disabled) {
+    background-color: var(--color-surface-hover);
+    border-color: var(--color-accent);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  &--primary {
+    color: var(--color-on-accent);
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+
+    &:hover:not(:disabled) {
+      background-color: var(--color-accent-hover);
+      border-color: var(--color-accent-hover);
+    }
+  }
+
+  &--danger {
+    color: var(--color-danger);
+    border-color: var(--color-danger);
+
+    &:hover:not(:disabled) {
+      color: #fff;
+      background-color: var(--color-danger);
+      border-color: var(--color-danger);
+    }
+  }
+
+  &--ghost {
+    color: var(--color-text-secondary);
+    background-color: transparent;
+    border-color: transparent;
+
+    &:hover:not(:disabled) {
+      color: var(--color-text-primary);
+      border-color: var(--color-border);
+    }
+  }
+
+  &--icon {
+    width: 32px;
+    padding: 0;
+  }
+
+  &--sm {
+    min-height: 26px;
+    padding: 0 8px;
+    font-size: 12px;
+
+    &.btn--icon {
+      width: 26px;
+      padding: 0;
+    }
+  }
+
+  &--lg {
+    min-height: 40px;
+    padding: 0 20px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+
+// A mode that is on or off (ACES view, preview on)
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  background-color: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-sm);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+
+  &:hover:not(:disabled) {
+    color: var(--color-text-primary);
+    border-color: var(--color-accent);
+  }
+
+  &[aria-pressed='true'] {
+    color: var(--color-on-accent);
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+// One of a few views: the selected segment is filled
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-sm);
+  background-color: var(--color-background);
+  overflow: hidden;
+
+  &__item {
+    min-height: 24px;
+    padding: 0 10px;
+    @include mono(11px);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--color-text-secondary);
+    background: none;
+    border: none;
+    cursor: pointer;
+    transition: background-color var(--transition-fast), color var(--transition-fast);
+    @include focus-inset;
+
+    & + & { border-left: 1px solid var(--color-border); }
+
+    &:hover { color: var(--color-text-primary); background-color: var(--color-surface-hover); }
+
+    &[aria-pressed='true'],
+    &[aria-checked='true'] {
+      color: var(--color-on-accent);
+      background-color: var(--color-accent);
+    }
+  }
+
+  &--lg &__item {
+    min-height: 32px;
+    padding: 0 16px;
+  }
+}
+
+// ============================================================ Fields
+
+.input,
+.select {
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+  color: var(--color-text-primary);
+  background-color: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  transition: border-color var(--transition-fast);
+
+  &:hover:not(:disabled) { border-color: var(--color-text-disabled); }
+
+  &:focus,
+  &:focus-visible {
+    outline: none;
+    border-color: var(--color-focus);
+    box-shadow: 0 0 0 1px var(--color-focus);
+  }
+
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
   }
-  
-  &--primary {
-    background-color: $accent-primary;
-    color: $carbon-gray-100;
-    
-    &:hover:not(:disabled) {
-      background-color: $accent-primary-hover;
-    }
-    
-    &:active:not(:disabled) {
-      background-color: $accent-primary-active;
-    }
-  }
-  
-  &--secondary {
-    background-color: $bg-tertiary;
-    color: $text-primary;
-    
-    &:hover:not(:disabled) {
-      background-color: $bg-hover;
-    }
-  }
-  
-  &--danger {
-    background-color: $status-error;
-    color: $text-primary;
-    
-    &:hover:not(:disabled) {
-      background-color: color-mix(in srgb, $status-error 85%, white);
-    }
-  }
-  
-  &--ghost {
-    background-color: transparent;
-    color: $text-primary;
-    
-    &:hover:not(:disabled) {
-      background-color: $bg-tertiary;
-    }
-  }
-  
-  &--icon {
-    padding: $spacing-03;
-    min-width: 32px;
-    min-height: 32px;
-  }
-  
+
+  &::placeholder { color: var(--color-text-disabled); opacity: 1; }
+
+  &--mono { @include mono; }
+
   &--sm {
-    padding: $spacing-02 $spacing-04;
-    font-size: $font-size-xs;
-  }
-  
-  &--lg {
-    padding: $spacing-04 $spacing-06;
-    font-size: $font-size-base;
+    min-height: 26px;
+    padding: 0 8px;
+    font-size: 12px;
   }
 }
 
-// Form elements
-.form-group {
-  margin-bottom: $spacing-05;
+textarea.input {
+  padding: 8px 10px;
+  line-height: 1.5;
+  resize: vertical;
 }
 
-.form-label {
-  display: block;
-  margin-bottom: $spacing-02;
-  font-size: $font-size-xs;
-  font-weight: $font-weight-medium;
-  color: $text-secondary;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+.select {
+  appearance: none;
+  padding-right: 26px;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238d8d8d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 10px 6px;
+  cursor: pointer;
+
+  &--sm { padding-right: 24px; }
 }
 
-.form-input {
-  width: 100%;
-  padding: $spacing-03 $spacing-04;
-  font-family: $font-family;
-  font-size: $font-size-sm;
-  color: $text-primary;
-  background-color: $bg-secondary;
-  border: 1px solid $border-subtle;
-  border-radius: $radius-md;
-  transition: border-color $transition-fast ease;
-  
-  &:focus {
-    outline: none;
-    border-color: $accent-primary;
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+
+  &__label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+  }
+
+  &__help {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--color-text-secondary);
+
+    &--error { color: var(--color-danger); }
+  }
+
+  &__row {
+    display: flex;
+    gap: var(--spacing-sm);
+
+    > .input { flex: 1; min-width: 0; }
+  }
+}
+
+.checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+
+  input[type='checkbox'] {
+    appearance: none;
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    background-color: var(--color-background);
+    border: 1px solid var(--color-text-disabled);
+    border-radius: var(--border-radius-sm);
+    cursor: inherit;
+    transition: background-color var(--transition-fast), border-color var(--transition-fast);
+
+    &:hover:not(:disabled) { border-color: var(--color-accent); }
+
+    &:checked {
+      background-color: var(--color-accent);
+      border-color: var(--color-accent);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-5' fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    }
+  }
+
+  &:has(input:disabled) {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+// How far along (frames of a sequence): set --position to the same percentage as the value
+.slider {
+  appearance: none;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+
+  &::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: linear-gradient(to right, var(--color-accent-text) var(--position, 0%), var(--color-border) var(--position, 0%));
+  }
+
+  &::-webkit-slider-thumb {
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    margin-top: -4px;
+    border-radius: 50%;
+    background-color: var(--color-text-primary);
+    border: 2px solid var(--color-surface);
+    box-shadow: 0 0 0 1px var(--color-text-secondary);
   }
 
   &:focus-visible {
-    outline: 2px solid $accent-primary;
-    outline-offset: 1px;
-  }
-  
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-  
-  &::placeholder {
-    color: $text-tertiary;
+    outline: none;
+
+    &::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--color-focus); }
   }
 }
 
-.form-input--mono {
-  font-family: $font-family-mono;
-}
+// ============================================================ Panes
 
-// Cards
-.card {
-  background-color: $bg-secondary;
-  border: 1px solid $border-subtle;
-  border-radius: $radius-lg;
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
-  
-  &__header {
-    padding: $spacing-04 $spacing-05;
-    border-bottom: 1px solid $border-subtle;
-    
-    h3, h4 {
-      margin: 0;
-    }
-  }
-  
-  &__body {
-    padding: $spacing-05;
-  }
-  
-  &__footer {
-    padding: $spacing-04 $spacing-05;
-    border-top: 1px solid $border-subtle;
-    background-color: $bg-tertiary;
-  }
+  background-color: var(--color-background);
 }
 
-// Progress bar
-.progress-bar {
-  width: 100%;
-  height: 8px;
-  background-color: $bg-tertiary;
-  border-radius: $radius-md;
-  overflow: hidden;
-  
-  &__fill {
-    height: 100%;
-    border-radius: $radius-md;
-    transition: width $transition-base ease;
-    
-    &--idle {
-      background-color: $status-idle;
-    }
-    
-    &--rendering {
-      background-color: $status-rendering;
-      animation: pulse 1.5s ease-in-out infinite;
-    }
-    
-    &--complete {
-      background-color: $status-complete;
-    }
-    
-    &--error {
-      background-color: $status-error;
-    }
-    
-    &--paused {
-      background-color: $status-paused;
-    }
-    
-    &--loading {
-      background-color: $text-tertiary;
-      animation: loadingPulse 1.5s ease-in-out infinite;
-    }
+.pane-header {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-height: 48px;
+  padding: 6px var(--spacing-sm) 6px var(--spacing-md);
+  background-color: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  flex: 0 0 auto;
+
+  &__title {
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
   }
+
+  &__spacer { flex: 1; }
 }
 
-@keyframes pulse {
-  0%, 100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.7;
-  }
+// The controls that move the pane, set apart from the pane's own actions
+.pane-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  padding-left: var(--spacing-sm);
+  border-left: 1px solid var(--color-border);
 }
 
-@keyframes loadingPulse {
-  0%, 100% {
-    opacity: 1;
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-xs);
+  height: 100%;
+  padding: var(--spacing-lg);
+  text-align: center;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+
+  .icon { opacity: 0.4; margin-bottom: var(--spacing-sm); }
+
+  &__title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-text-primary);
   }
-  50% {
-    opacity: 0.5;
-  }
+
+  &__hint { @include mono(11px); }
+
+  .btn { margin-top: var(--spacing-md); }
 }
 
-// Badges
+// ============================================================ Badges
+
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: $spacing-01 $spacing-03;
-  font-size: $font-size-xs;
-  font-weight: $font-weight-medium;
-  border-radius: $radius-sm;
-  
-  &--idle {
-    background-color: rgba($status-idle, 0.2);
-    color: $status-idle;
-  }
-  
-  &--rendering {
-    background-color: rgba($status-rendering, 0.2);
-    color: $status-rendering;
-  }
-  
-  &--complete {
-    background-color: rgba($status-complete, 0.2);
-    color: $status-complete;
-  }
-  
-  &--error {
-    background-color: rgba($status-error, 0.2);
-    color: $status-error;
-  }
-  
-  &--paused {
-    background-color: rgba($status-paused, 0.2);
-    color: $status-paused;
-  }
-  
-  &--missing-app {
-    background-color: rgba($status-error, 0.2);
-    color: $status-error;
-  }
-  
-  &--loading {
-    background-color: rgba($text-tertiary, 0.2);
-    color: $text-secondary;
-    animation: loadingPulse 1.5s ease-in-out infinite;
-  }
-  
-  // Application type badges
-  &--app {
-    color: $text-primary;
-    font-weight: $font-weight-semibold;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-    
-    // Default colors (also set via inline style for dynamic color)
-    &-blender {
-      background-color: rgba($app-blender, 0.85);
-    }
-    
-    &-cinema4d {
-      background-color: rgba($app-cinema4d, 0.85);
-    }
-    
-    &-houdini {
-      background-color: rgba($app-houdini, 0.85);
-    }
-    
-    &-aftereffects {
-      background-color: rgba($app-aftereffects, 0.85);
-    }
-    
-    &-nuke {
-      background-color: rgba($app-nuke, 0.85);
-    }
-  }
-}
-
-// Tooltips
-.tooltip {
-  position: relative;
-  
-  &::after {
-    content: attr(data-tooltip);
-    position: absolute;
-    bottom: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-    padding: $spacing-02 $spacing-03;
-    font-size: $font-size-xs;
-    color: $text-primary;
-    background-color: $carbon-gray-80;
-    border-radius: $radius-md;
-    white-space: nowrap;
-    opacity: 0;
-    visibility: hidden;
-    transition: all $transition-fast ease;
-    z-index: $z-tooltip;
-  }
-  
-  &:hover::after {
-    opacity: 1;
-    visibility: visible;
-  }
-}
-
-// Divider
-.divider {
-  height: 1px;
-  background-color: $border-subtle;
-  margin: $spacing-05 0;
-}
-
-// Utility classes
-.text-center { text-align: center; }
-.text-right { text-align: right; }
-.text-left { text-align: left; }
-
-.text-primary { color: $text-primary; }
-.text-secondary { color: $text-secondary; }
-.text-tertiary { color: $text-tertiary; }
-.text-accent { color: $accent-primary; }
-.text-success { color: $status-complete; }
-.text-warning { color: $status-rendering; }
-.text-error { color: $status-error; }
-
-.font-mono { font-family: $font-family-mono; }
-.font-semibold { font-weight: $font-weight-semibold; }
-
-.flex { display: flex; }
-.flex-col { flex-direction: column; }
-.items-center { align-items: center; }
-.justify-between { justify-content: space-between; }
-.justify-center { justify-content: center; }
-.gap-1 { gap: $spacing-01; }
-.gap-2 { gap: $spacing-02; }
-.gap-3 { gap: $spacing-03; }
-.gap-4 { gap: $spacing-04; }
-.gap-5 { gap: $spacing-05; }
-
-.w-full { width: 100%; }
-.h-full { height: 100%; }
-
-.overflow-hidden { overflow: hidden; }
-.overflow-auto { overflow: auto; }
-
-.truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
   white-space: nowrap;
+  color: var(--color-text-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-sm);
+
+  &--warning { color: #000; background-color: var(--color-warning); border-color: transparent; }
+  &--success { color: #000; background-color: var(--color-success); border-color: transparent; }
+  &--danger { color: #fff; background-color: var(--color-danger); border-color: transparent; }
+  &--paused { color: #000; background-color: var(--color-paused); border-color: transparent; }
 }
+
+[data-theme='light'] .badge--success { color: #fff; }
+
+.progress {
+  height: 6px;
+  background-color: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-sm);
+  overflow: hidden;
+
+  &__fill {
+    height: 100%;
+    background-color: var(--color-accent);
+    transition: width var(--transition-base);
+  }
+}
+
+// ============================================================ Menus and dialogs
+
+.menu {
+  position: fixed;
+  z-index: var(--z-menu);
+  min-width: 220px;
+  padding: 4px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  box-shadow: var(--shadow-popover);
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 13px;
+    text-align: left;
+    color: var(--color-text-primary);
+    background: none;
+    border: none;
+    border-radius: var(--border-radius-sm);
+    cursor: pointer;
+
+    .icon { color: var(--color-text-secondary); }
+
+    &:hover:not(:disabled),
+    &:focus-visible { background-color: var(--color-background); }
+
+    @include focus-inset;
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    &--danger,
+    &--danger .icon { color: var(--color-danger); }
+  }
+
+  &__divider {
+    height: 1px;
+    margin: 4px 0;
+    background-color: var(--color-border);
+  }
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-lg);
+  background-color: var(--color-scrim);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  max-height: 100%;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--border-radius-lg);
+  box-shadow: var(--shadow-popover);
+
+  &:focus { outline: none; }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 12px 12px 20px;
+    border-bottom: 1px solid var(--color-border);
+
+    h2 {
+      flex: 1;
+      font-size: 16px;
+    }
+  }
+
+  &__body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 20px;
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--spacing-sm);
+    padding: 12px 20px;
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+// A line of text worth noticing: an error, skipped frames, a setting with consequences
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 18px;
+  word-break: break-word;
+  white-space: pre-line;
+  border-left: 3px solid var(--color-warning);
+  background-color: var(--color-warning-subtle);
+
+  .icon { margin-top: 1px; color: var(--color-warning-text); }
+
+  &--error {
+    border-left-color: var(--color-danger);
+    background-color: var(--color-danger-subtle);
+
+    .icon { color: var(--color-danger); }
+  }
+}
+
+.font-mono { @include mono; }
+.truncate { @include truncate; }

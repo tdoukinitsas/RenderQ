@@ -1,0 +1,104 @@
+// Chassis design tokens, shared with LivePlay. Dark is the default; <html data-theme="light"> switches.
+
+:root {
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --spacing-xxl: 48px;
+
+  --border-radius-sm: 2px;   // buttons, rows, panels
+  --border-radius-md: 4px;   // inputs, cards, menus
+  --border-radius-lg: 8px;   // dialogs
+
+  --transition-fast: 150ms ease;
+  --transition-base: 250ms ease;
+  --transition-slow: 350ms ease;
+
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', Consolas, Monaco, monospace;
+
+  --color-accent: #0f62fe;
+  --color-accent-hover: #0d59e9;
+  --color-on-accent: #ffffff;
+
+  // Applications, from the Chassis swatches
+  --app-blender: #ff7a12;
+  --app-cinema4d: #4aa8ff;
+  --app-houdini: #ff5022;
+  --app-aftereffects: #8a3ffc;
+  --app-nuke: #f1c21b;
+  --app-maya: #00d2c0;
+
+  --z-overlay: 1000;   // settings, full-view preview
+  --z-dialog: 2000;
+  --z-menu: 3000;
+}
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --color-background: #161616;
+  --color-surface: #262626;
+  --color-surface-hover: #333333;
+  --color-border: #525252;
+  --color-text-primary: #f4f4f4;
+  --color-text-secondary: #c6c6c6;
+  --color-text-disabled: #6f6f6f;
+
+  --color-accent-text: #4589ff;   // the accent as small text: 4.5:1 on the surfaces
+  --color-focus: #4589ff;
+  --color-danger: #fa4d56;
+  --color-success: #42be65;
+  --color-warning: #f1c21b;
+  --color-paused: #ff7a12;
+  --color-warning-text: #f1c21b;
+  --color-success-text: #42be65;
+
+  --color-accent-subtle: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface));
+  --color-danger-subtle: color-mix(in srgb, var(--color-danger) 12%, transparent);
+  --color-warning-subtle: color-mix(in srgb, var(--color-warning) 14%, transparent);
+  --color-success-subtle: color-mix(in srgb, var(--color-success) 14%, transparent);
+
+  --color-scrim: rgb(0 0 0 / 0.55);
+  --shadow-popover: 0 8px 24px rgb(0 0 0 / 0.4);
+
+  // told apart by colour-blind readers too, on either theme's surface
+  --chart-cpu: #3d8bff;
+  --chart-ram: #009d8f;
+  --chart-gpu: #d18f00;
+  --chart-vram: #ee5396;
+  --chart-grid: rgb(255 255 255 / 0.1);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --color-background: #ebebeb;
+  --color-surface: #f3f3f3;
+  --color-surface-hover: #ffffff;
+  --color-border: #d0d0d0;
+  --color-text-primary: #161616;
+  --color-text-secondary: #525252;
+  --color-text-disabled: #8d8d8d;
+
+  --color-accent-text: #0f62fe;
+  --color-focus: #0f62fe;
+  --color-danger: #da1e28;
+  --color-success: #24a148;
+  --color-warning: #f1c21b;
+  --color-warning-text: #7a5c00;   // yellow can't be read on light grey
+  --color-success-text: #0e7a32;
+
+  --color-warning-subtle: color-mix(in srgb, var(--color-warning) 18%, transparent);
+
+  --shadow-popover: 0 8px 24px rgb(0 0 0 / 0.25);
+
+  --chart-cpu: #0f62fe;
+  --chart-ram: #198038;
+  --chart-gpu: #b28600;
+  --chart-vram: #d02670;
+  --chart-grid: rgb(0 0 0 / 0.12);
+}

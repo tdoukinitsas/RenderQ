@@ -7,6 +7,8 @@ import {
   type BlenderViewLayerInfo,
   type NukeWriteNodeInfo,
 } from '~/types/applications';
+import { getFileName, jobFrames } from '~/utils/helpers';
+import { addOutputFiles, cleanOutputs, outputsFromPaths, type RenderedFile, type RenderOutput } from '~/utils/renderOutputs';
 
 /**
  * Render job - supports all application types
@@ -61,8 +63,8 @@ export interface RenderJob {
   
   // Output type
   isVideoOutput: boolean;
-  renderedFramePaths: string[];
-  exrLayers: string[];
+  outputs: RenderOutput[];               // the image sequences written so far (main output, File Output nodes...)
+  lastRenderedAt: number | null;         // when the job last wrote a frame or finished
   
   // Application-specific settings
   appSettings?: ApplicationRenderSettings;
@@ -90,7 +92,6 @@ export interface RenderJob {
   nukeLicense?: string;
   nukeGuiMode?: boolean;                 // renders in Nuke's GUI mode (hidden): a node only loads there
   nukeGuiReason?: string | null;
-  lastPreviewPath?: string | null;       // preview JPEG of the last rendered frame (Nuke)
 }
 
 // Legacy type alias for backwards compatibility
@@ -106,6 +107,8 @@ export interface RenderQueueState {
   isPaused: boolean;
   /** Rendering only these jobs (an agent's render_jobs); null renders every pending job */
   runJobIds: string[] | null;
+  /** Jobs this run has finished (or failed) so far */
+  runDoneIds: string[];
   
   // Legacy - kept for backwards compatibility
   blenderPath: string;
@@ -115,9 +118,8 @@ export interface RenderQueueState {
   appInstallations: Record<ApplicationType, AppInstallation[]>;
   
   totalProgress: number;
-  totalEstimatedTime: number;
-  previewImage: string | null;
-  previewPath: string | null;
+  totalEstimatedTime: number;         // time left for the run...
+  estimatedAt: number;                // ...as worked out then
   
   // Queue file state
   currentQueueFile: string | null;
@@ -126,9 +128,27 @@ export interface RenderQueueState {
   // Selection state
   selectedJobId: string | null;       // the job shown in the preview (last clicked)
   selectedJobIds: string[];           // every selected job (Ctrl/Shift-click), includes selectedJobId
-  isSequencePlayback: boolean;
-  sequencePlaybackFrame: number;
-  selectedExrLayer: string | null;
+}
+
+const AUTO_SAVE_DELAY_MS = 500;
+const AUTO_SAVE_MAX_WAIT_MS = 5000;   // while a render updates the queue all the time
+let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let autoSaveDueSince = 0;
+
+/** A job from a saved queue, with the fields newer versions expect */
+export function upgradeSavedJob(job: any): RenderJob {
+  const { renderedFramePaths, exrLayers: _layers, lastPreviewPath: _preview, ...rest } = job;
+  const outputs = cleanOutputs(job.outputs);
+  return {
+    ...rest,
+    // some jobs added by agents were saved with their whole path as the name
+    fileName: getFileName(job.filePath),
+    applicationType: job.applicationType ?? ApplicationType.BLENDER,
+    frameTimes: job.frameTimes ?? [],
+    isVideoOutput: job.isVideoOutput ?? false,
+    outputs: outputs.length || job.isVideoOutput ? outputs : outputsFromPaths(renderedFramePaths),
+    lastRenderedAt: job.lastRenderedAt ?? null,
+  };
 }
 
 export const useRenderQueueStore = defineStore('renderQueue', {
@@ -138,6 +158,7 @@ export const useRenderQueueStore = defineStore('renderQueue', {
     isRendering: false,
     isPaused: false,
     runJobIds: null,
+    runDoneIds: [],
     
     // Legacy
     blenderPath: '',
@@ -150,12 +171,12 @@ export const useRenderQueueStore = defineStore('renderQueue', {
       [ApplicationType.HOUDINI]: [],
       [ApplicationType.AFTER_EFFECTS]: [],
       [ApplicationType.NUKE]: [],
+      [ApplicationType.MAYA]: [],
     },
     
     totalProgress: 0,
     totalEstimatedTime: 0,
-    previewImage: null,
-    previewPath: null,
+    estimatedAt: 0,
     
     // Queue file
     currentQueueFile: null,
@@ -164,9 +185,6 @@ export const useRenderQueueStore = defineStore('renderQueue', {
     // Selection
     selectedJobId: null,
     selectedJobIds: [],
-    isSequencePlayback: false,
-    sequencePlaybackFrame: 0,
-    selectedExrLayer: null,
   }),
 
   getters: {
@@ -191,23 +209,18 @@ export const useRenderQueueStore = defineStore('renderQueue', {
       return null;
     },
 
-    // The job whose preview should be shown
+    /** The job the preview shows: the selected one, else the one rendering, else the one that rendered last */
     previewJob: (state): RenderJob | null => {
-      // If a job is selected, show its preview
-      if (state.selectedJobId) {
-        const job = state.jobs.find(j => j.id === state.selectedJobId);
-        if (job) return job;
+      const selected = state.selectedJobId ? state.jobs.find(j => j.id === state.selectedJobId) : undefined;
+      if (selected) return selected;
+      if (state.isRendering && state.jobs[state.currentJobIndex]) return state.jobs[state.currentJobIndex];
+      let latest: RenderJob | null = null;
+      for (const job of state.jobs) {
+        // (jobs finished by older versions have no time: the last one in the list)
+        const rendered = job.lastRenderedAt || job.status === 'complete';
+        if (rendered && (job.lastRenderedAt ?? 0) >= (latest?.lastRenderedAt ?? 0)) latest = job;
       }
-      // Otherwise show the currently rendering job
-      if (state.currentJobIndex >= 0 && state.currentJobIndex < state.jobs.length) {
-        return state.jobs[state.currentJobIndex];
-      }
-      // Or the last completed job
-      const completedJobs = state.jobs.filter(j => j.status === 'complete');
-      if (completedJobs.length > 0) {
-        return completedJobs[completedJobs.length - 1];
-      }
-      return null;
+      return latest;
     },
 
     pendingJobs: (state) => state.jobs.filter(j => j.status === 'idle'),
@@ -242,30 +255,9 @@ export const useRenderQueueStore = defineStore('renderQueue', {
       return APPLICATION_INFO[job.applicationType];
     },
 
-    totalFramesToRender: (state) => {
-      return state.jobs.reduce((total, job) => {
-        // Skip jobs with missing applications
-        if (job.status === 'missing-app') return total;
-        const frames = parseFrameRanges(job.useCustomFrameRange ? job.frameRanges : `${job.originalFrameStart}-${job.originalFrameEnd}`);
-        return total + frames.length;
-      }, 0);
-    },
-
-    totalFramesRendered: (state) => {
-      return state.jobs.reduce((total, job) => {
-        // Skip jobs with missing applications
-        if (job.status === 'missing-app') return total;
-        if (job.status === 'complete') {
-          const frames = parseFrameRanges(job.useCustomFrameRange ? job.frameRanges : `${job.originalFrameStart}-${job.originalFrameEnd}`);
-          return total + frames.length;
-        } else if (job.status === 'rendering' || job.status === 'paused') {
-          // progress is unit-agnostic (a Blender job may count frames x view layers)
-          const frames = parseFrameRanges(job.useCustomFrameRange ? job.frameRanges : `${job.originalFrameStart}-${job.originalFrameEnd}`);
-          return total + Math.round((job.progress / 100) * frames.length);
-        }
-        return total;
-      }, 0);
-    },
+    /** The jobs of the current run: finished in it, rendering, and still to come */
+    runJobs: (state): RenderJob[] => state.jobs.filter((j, i) => state.runDoneIds.includes(j.id) || i === state.currentJobIndex
+      || (j.status === 'idle' && (!state.runJobIds || state.runJobIds.includes(j.id)))),
   },
 
   actions: {
@@ -302,15 +294,13 @@ export const useRenderQueueStore = defineStore('renderQueue', {
         renderStartTime: null,
         frameTimes: [],
         isVideoOutput: false,
-        renderedFramePaths: [],
-        exrLayers: [],
+        outputs: [],
+        lastRenderedAt: null,
         ...jobData,
       };
 
       // Calculate total frames
-      const frameRange = job.useCustomFrameRange ? job.frameRanges : `${job.originalFrameStart}-${job.originalFrameEnd}`;
-      const frames = parseFrameRanges(frameRange);
-      job.totalFrames = frames.length;
+      job.totalFrames = jobFrames(job).length;
 
       this.jobs.push(job);
       this.hasUnsavedChanges = true;
@@ -358,11 +348,11 @@ export const useRenderQueueStore = defineStore('renderQueue', {
         elapsedTime: 0,
         estimatedTimeRemaining: 0,
         lastRenderedFrame: null,
-        lastPreviewPath: null,
+        lastRenderedAt: null,
         error: source.status === 'missing-app' ? source.error : null,
         renderStartTime: null,
         frameTimes: [],
-        renderedFramePaths: [],
+        outputs: [],
         failedFrames: [],
         failedFramesError: null,
       };
@@ -413,7 +403,8 @@ export const useRenderQueueStore = defineStore('renderQueue', {
           error: null,
           renderStartTime: null,
           frameTimes: [],
-          renderedFramePaths: [],
+          outputs: [],
+          lastRenderedAt: null,
           failedFrames: [],
           failedFramesError: null,
         });
@@ -427,20 +418,21 @@ export const useRenderQueueStore = defineStore('renderQueue', {
         
         // Recalculate total frames if frame range changed
         if (updates.frameRanges !== undefined || updates.useCustomFrameRange !== undefined) {
-          const frameRange = job.useCustomFrameRange ? job.frameRanges : `${job.originalFrameStart}-${job.originalFrameEnd}`;
-          const frames = parseFrameRanges(frameRange);
-          job.totalFrames = frames.length;
+          job.totalFrames = jobFrames(job).length;
         }
         
         this.autoSave();
       }
     },
 
-    moveJob(fromIndex: number, toIndex: number) {
-      const jobs = [...this.jobs];
-      const job = jobs.splice(fromIndex, 1)[0];
-      jobs.splice(toIndex, 0, job);
+    /** Move jobs (in their current order) to a gap in the queue: before the job now at `index`, or the end */
+    moveJobsTo(ids: string[], index: number) {
+      const move = new Set(ids);
+      const moving = this.jobs.filter(j => move.has(j.id));
+      const jobs = [...this.jobs.slice(0, index).filter(j => !move.has(j.id)), ...moving, ...this.jobs.slice(index).filter(j => !move.has(j.id))];
+      if (jobs.every((j, i) => j === this.jobs[i])) return;
       this.reorderJobs(jobs);
+      this.hasUnsavedChanges = true;
     },
 
     clearCompleted() {
@@ -500,19 +492,8 @@ export const useRenderQueueStore = defineStore('renderQueue', {
       }
     },
 
-    setPreview(imagePath: string | null, imageData: string | null) {
-      this.previewPath = imagePath;
-      this.previewImage = imageData;
-    },
-
     selectJob(jobId: string | null, { keepSelection = false }: { keepSelection?: boolean } = {}) {
-      // Exit sequence playback when selecting a different job
-      if (this.selectedJobId !== jobId) {
-        this.isSequencePlayback = false;
-        this.sequencePlaybackFrame = 0;
-      }
       this.selectedJobId = jobId;
-      this.selectedExrLayer = null; // Reset layer selection
       if (!keepSelection) this.selectedJobIds = jobId ? [jobId] : [];
     },
 
@@ -524,65 +505,59 @@ export const useRenderQueueStore = defineStore('renderQueue', {
       this.selectJob(next && valid.includes(next) ? next : valid[valid.length - 1] ?? null, { keepSelection: true });
     },
 
-    setSequencePlayback(isPlaying: boolean) {
-      this.isSequencePlayback = isPlaying;
-      if (!isPlaying) {
-        this.sequencePlaybackFrame = 0;
-      }
-    },
-
-    setSequenceFrame(frame: number) {
-      this.sequencePlaybackFrame = frame;
-    },
-
-    setSelectedExrLayer(layer: string | null) {
-      this.selectedExrLayer = layer;
-    },
-
-    addRenderedFrame(jobId: string, framePath: string) {
+    /** Record files a job wrote (`rendered`: just now; otherwise they were on disk already) */
+    addJobFiles(jobId: string, files: RenderedFile[], { rendered }: { rendered: boolean }) {
       const job = this.jobs.find(j => j.id === jobId);
-      if (job) {
-        if (!job.renderedFramePaths) {
-          job.renderedFramePaths = [];
-        }
-        if (!job.renderedFramePaths.includes(framePath)) {
-          job.renderedFramePaths.push(framePath);
-        }
-      }
+      if (!job || !files.length) return;
+      if (!job.outputs) job.outputs = [];
+      addOutputFiles(job.outputs, files, rendered);
+      if (rendered) job.lastRenderedAt = Date.now();
+      this.autoSave();
     },
 
-    setJobExrLayers(jobId: string, layers: string[]) {
-      const job = this.jobs.find(j => j.id === jobId);
-      if (job) {
-        job.exrLayers = layers;
-      }
-    },
-
+    /** Progress and time left of the run */
     updateTotalProgress() {
-      const totalFrames = this.totalFramesToRender;
-      const renderedFrames = this.totalFramesRendered;
-      this.totalProgress = totalFrames > 0 ? (renderedFrames / totalFrames) * 100 : 0;
-
-      // Calculate total estimated time
-      let totalAvgFrameTime = 0;
-      let frameTimeCount = 0;
-      
-      for (const job of this.jobs) {
-        if (job.frameTimes.length > 0) {
-          const avg = job.frameTimes.reduce((a, b) => a + b, 0) / job.frameTimes.length;
-          totalAvgFrameTime += avg;
-          frameTimeCount++;
-        }
+      let total = 0;
+      let done = 0;
+      let pending = 0;
+      let current = 0;
+      for (const job of this.runJobs) {
+        if (job.status === 'error') continue;
+        const frames = jobFrames(job).length;
+        // progress is unit-agnostic (a Blender job may count frames x view layers)
+        const rendered = job.status === 'complete' ? frames : job.status === 'idle' ? 0 : (job.progress / 100) * frames;
+        total += frames;
+        done += rendered;
+        if (job.status === 'idle') pending += frames;
+        else current += frames - rendered;
       }
+      this.totalProgress = total > 0 ? (done / total) * 100 : 0;
 
-      if (frameTimeCount > 0) {
-        const avgFrameTime = totalAvgFrameTime / frameTimeCount;
-        const remainingFrames = totalFrames - renderedFrames;
-        this.totalEstimatedTime = remainingFrames * avgFrameTime;
-      }
+      const averages = this.jobs.filter(j => j.frameTimes.length > 0)
+        .map(j => j.frameTimes.reduce((a, b) => a + b, 0) / j.frameTimes.length);
+      if (!averages.length) return;
+      const average = averages.reduce((a, b) => a + b, 0) / averages.length;
+      this.totalEstimatedTime = (this.currentJob?.estimatedTimeRemaining || current * average) + pending * average;
+      this.estimatedAt = Date.now();
     },
 
-    async autoSave() {
+    /** Save the queue for the next start. Changes are collected: a render updates its job many times a second. */
+    autoSave() {
+      const now = Date.now();
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+      else autoSaveDueSince = now;
+      const delay = Math.max(0, Math.min(AUTO_SAVE_DELAY_MS, autoSaveDueSince + AUTO_SAVE_MAX_WAIT_MS - now));
+      autoSaveTimer = setTimeout(() => this.autoSaveNow(), delay);
+    },
+
+    /** Write changes that are still waiting (the window is closing) */
+    flushAutoSave() {
+      if (autoSaveTimer) this.autoSaveNow();
+    },
+
+    async autoSaveNow() {
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+      autoSaveTimer = null;
       if (typeof window !== 'undefined' && (window as any).electronAPI) {
         // Filter out jobs that are still loading (incomplete)
         const queueData = this.jobs
@@ -613,15 +588,15 @@ export const useRenderQueueStore = defineStore('renderQueue', {
           totalFrames: job.totalFrames,
           currentSample: 0,
           totalSamples: 0,
-          elapsedTime: 0,
+          elapsedTime: job.status === 'complete' ? job.elapsedTime : 0,
           estimatedTimeRemaining: 0,
-          lastRenderedFrame: job.status === 'complete' ? job.lastRenderedFrame : null,
+          lastRenderedFrame: job.lastRenderedFrame,
+          lastRenderedAt: job.lastRenderedAt,
           error: job.status === 'missing-app' ? job.error : null,
           renderStartTime: null,
           frameTimes: [],
           isVideoOutput: job.isVideoOutput ?? false,
-          renderedFramePaths: job.status === 'complete' ? (job.renderedFramePaths ?? []) : [],
-          exrLayers: job.exrLayers ?? [],
+          outputs: job.outputs ?? [],
           // App-specific settings
           appSettings: job.appSettings,
           viewLayers: job.viewLayers,
@@ -638,7 +613,6 @@ export const useRenderQueueStore = defineStore('renderQueue', {
           nukeLicense: job.nukeLicense,
           nukeGuiMode: job.nukeGuiMode,
           nukeGuiReason: job.nukeGuiReason,
-          lastPreviewPath: job.status === 'complete' ? job.lastPreviewPath : null,
           failedFrames: job.status === 'complete' ? (job.failedFrames ?? []) : [],
           failedFramesError: job.status === 'complete' ? (job.failedFramesError ?? null) : null,
         }));
@@ -657,33 +631,21 @@ export const useRenderQueueStore = defineStore('renderQueue', {
       if (typeof window !== 'undefined' && (window as any).electronAPI) {
         const result = await (window as any).electronAPI.loadAutoSavedQueue();
         if (result.success && result.queue && result.queue.length > 0) {
-          // Ensure all jobs have the new properties with defaults
-          this.jobs = result.queue.map((job: any) => ({
-            ...job,
-            // Ensure application type exists (default to Blender for legacy files)
-            applicationType: job.applicationType ?? ApplicationType.BLENDER,
-            // New properties
-            isVideoOutput: job.isVideoOutput ?? false,
-            renderedFramePaths: job.renderedFramePaths ?? [],
-            exrLayers: job.exrLayers ?? [],
-            // App-specific fields
-            appExecutablePath: job.appExecutablePath,
-            appSettings: job.appSettings,
-            viewLayers: job.viewLayers,
-            pythonDriverCount: job.pythonDriverCount,
-            takeName: job.takeName,
-            renderNode: job.renderNode,
-            composition: job.composition,
-            renderSettingsTemplate: job.renderSettingsTemplate,
-            outputModuleTemplate: job.outputModuleTemplate,
-            writeNode: job.writeNode,
-          }));
-          
+          this.jobs = result.queue.filter((job: any) => job?.filePath).map(upgradeSavedJob);
+
           this.selectJob(null);
           // Validate that applications are available
           this.validateJobApplications();
         }
       }
+    },
+
+    /** A new run: every pending job, or only jobIds */
+    beginRun(jobIds: string[] | null) {
+      this.runJobIds = jobIds?.length ? [...jobIds] : null;
+      this.runDoneIds = [];
+      this.totalProgress = 0;
+      this.totalEstimatedTime = 0;
     },
 
     startRendering() {
@@ -724,9 +686,11 @@ export const useRenderQueueStore = defineStore('renderQueue', {
     /** Finish the current job; frames it skipped after failing leave it complete with a warning */
     completeCurrentJob({ failedFrames = [], failedFramesError = null }: { failedFrames?: number[]; failedFramesError?: string | null } = {}) {
       if (this.currentJob) {
+        this.runDoneIds.push(this.currentJob.id);
         this.updateJob(this.currentJob.id, { 
           status: 'complete', 
           progress: 100,
+          lastRenderedAt: Date.now(),
           elapsedTime: this.currentJob.renderStartTime 
             ? Date.now() - this.currentJob.renderStartTime 
             : 0,
@@ -741,6 +705,7 @@ export const useRenderQueueStore = defineStore('renderQueue', {
     /** Fail the current job; with continueQueue the queue moves on to the next pending job */
     errorCurrentJob(error: string, { continueQueue = false }: { continueQueue?: boolean } = {}) {
       if (this.currentJob) {
+        this.runDoneIds.push(this.currentJob.id);
         this.updateJob(this.currentJob.id, { status: 'error', error });
       }
       if (continueQueue) {
@@ -765,35 +730,3 @@ export const useRenderQueueStore = defineStore('renderQueue', {
     },
   },
 });
-
-// Helper function to parse frame ranges
-function parseFrameRanges(rangeString: string): number[] {
-  if (!rangeString || rangeString.trim() === '') {
-    return [];
-  }
-  
-  const frames: number[] = [];
-  const parts = rangeString.split(',').map(s => s.trim());
-  
-  for (const part of parts) {
-    if (part.includes('-')) {
-      const [startStr, endStr] = part.split('-').map(s => s.trim());
-      const start = parseInt(startStr);
-      const end = parseInt(endStr);
-      if (!isNaN(start) && !isNaN(end)) {
-        for (let i = start; i <= end; i++) {
-          if (!frames.includes(i)) {
-            frames.push(i);
-          }
-        }
-      }
-    } else {
-      const frame = parseInt(part);
-      if (!isNaN(frame) && !frames.includes(frame)) {
-        frames.push(frame);
-      }
-    }
-  }
-  
-  return frames.sort((a, b) => a - b);
-}
